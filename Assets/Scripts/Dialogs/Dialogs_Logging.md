@@ -11,6 +11,23 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-07-17 - Claude Code (Opus 4.8) - Fix A: re-open no longer feeds NPC its own last reply
+**Component**: DialogManager.cs (ShowDialog, TypeDialog), NPC/LLM_NPCController.cs (getDialog)
+**Observation**: The AI user turn was derived from `dialog.Lines[^1]`. After a session closed, the last element of `Lines` was the NPC's own reply (from `append(result)` with no trailing user append), so re-opening an NPC sent that reply back as the player's message — polluting the NPC's `ctx.History` and making it continue as its prior invented persona.
+**Changes Made**:
+- `ShowDialog` gained a `string userMessage = null` parameter, forwarded to `getDialog`.
+- `TypeDialog` passes the actual captured `userText` on its recursive `ShowDialog` call.
+- `getDialog` now uses `userMessage` (`string.IsNullOrEmpty(userMessage) ? "Hello" : userMessage`) for the llama path instead of `userSpeech[^1]`. `userSpeech` is still passed and used by the legacy TCP path via `reformatDialog`.
+- `NPCController.Interact` unchanged — it opens with no `userMessage`, so a fresh/re-open turn sends a clean "Hello" while `ctx.History` retains prior memory.
+**Impact**: 
+- Re-opening a previously-visited NPC no longer injects the NPC's own output as a user turn; per-NPC history stays clean.
+- Fixes the apparent "cross-NPC memory" symptom, which was actually the original NPC being re-engaged with a corrupted turn.
+**Recommendations**: 
+- `dialog.Lines` still grows across re-opens and is now vestigial for the llama path (only `Lines[0]` drives display); a later cleanup could stop accumulating it in Option B.
+- Consider whether re-open should greet ("Hello") or resume; current behavior greets.
+
+---
+
 ## [2025-08-06 15:45] - GitHub Copilot - DialogManager Empty Input Fix
 **Component**: DialogManager.cs - TypeDialog method
 **Observation**: Fixed critical race condition where empty user input was being sent to LLM backend instead of ending the dialog properly

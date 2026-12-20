@@ -31,7 +31,7 @@ public class LLM_NPCController : MonoBehaviour
         return formatted;
     }
 
-    public async Task<string> getDialog(List<string> userSpeech, GUID npcID){
+    public async Task<string> getDialog(List<string> userSpeech, GUID npcID, string userMessage = null){
         try{
             string dialog;
             if (constData._tcp)
@@ -44,10 +44,7 @@ public class LLM_NPCController : MonoBehaviour
             else
             {
                 NPCContext_intf ctx = UnityLLMContextHasher.Instance.getNPCContext(npcID);
-                // On the very first turn dialog.Lines = [systemPrompt] only.
-                // Sending the system prompt as a User message confuses the model;
-                // use a neutral opener so the NPC introduces itself from its personality.
-                string userMsg = userSpeech.Count == 1 ? "Hello" : userSpeech[^1];
+                string userMsg = string.IsNullOrEmpty(userMessage) ? "Hello" : userMessage;
                 Debug.Log("Sending to LLM ----------- " + userMsg);
                 dialog = await UnityLLM.Instance.talk2LLMWithContext(ctx, userMsg);
             }

@@ -78,7 +78,7 @@ public class DialogManager : MonoBehaviour
         }
     }
 
-    public IEnumerator ShowDialog(Dialog dialog, GUID npcID, Action onFinish = null, bool isAi = false){
+    public IEnumerator ShowDialog(Dialog dialog, GUID npcID, Action onFinish = null, bool isAi = false, string userMessage = null){
 
         //Wait a frame
         yield return new WaitForEndOfFrame();
@@ -96,7 +96,7 @@ public class DialogManager : MonoBehaviour
 
         currentDialog = dialog;
         if (isAi){
-            yield return StartCoroutine(waitForDialog(LLM_NPCController.Instance.getDialog(dialog.Lines, npcID),
+            yield return StartCoroutine(waitForDialog(LLM_NPCController.Instance.getDialog(dialog.Lines, npcID, userMessage),
                 (result) => {
                     dialog.append(result);
                     dialog.replaceFirst(result); //Replace the first line with the AI response in accordance with displaying algorithm
@@ -146,7 +146,7 @@ public class DialogManager : MonoBehaviour
             }
             
             dialogObj.append(userText); //Stacking user text
-            yield return StartCoroutine(ShowDialog(dialogObj, npcID, onFinish, isAi));
+            yield return StartCoroutine(ShowDialog(dialogObj, npcID, onFinish, isAi, userText));
         }
     }
 }

@@ -28,6 +28,7 @@ class UnityLLM : MonoBehaviour
     public static bool modelFailedToRespond {get; private set;}
     public static ModelParams parameters;
     public static LLamaWeights model;
+    private static StatelessExecutor sharedStateless;
 
     // Loads llama.dll and all sibling DLLs into the process using
     // LOAD_WITH_ALTERED_SEARCH_PATH so Windows resolves dependencies
@@ -170,35 +171,38 @@ class UnityLLM : MonoBehaviour
     // Per-NPC context factory — call once per NPC on Start()
     public static NPCContext CreateNPCContext(GUID npcId, string systemPrompt)
     {
-        var outputStreamHeaders = new List<string> { "User:", "Player:", "Assistant:", "Server:", "<|eot_id|>", "<|start_header_id|>" };
-        var npcLlamaContext = model.CreateContext(parameters);
-        var executor = new InteractiveExecutor(npcLlamaContext);
         var antiPrompts = new List<string> { "<|eot_id|>", "User:", "Player:" };
         int tokensKeep = UnityLLM.model.NativeHandle.Tokenize(systemPrompt, true, false, Encoding.UTF8).Length;
         var history = new ChatHistory();
         history.AddMessage(AuthorRole.System, systemPrompt);
+
+        var inferenceParams = new InferenceParams { MaxTokens = constData._USER_LLM_OUTPUT_TOKEN_LIM,
+                                    TokensKeep = tokensKeep,
+                                    AntiPrompts = antiPrompts,
+                                    SamplingPipeline = new DefaultSamplingPipeline{Temperature = constData._NPC_LLM_TEMPERATURE,
+                                                                                    RepeatPenalty = constData. _NPC_LLM_REPEAT_PENALTY,
+                                                                                    TopP = constData._NPC_LLM_NUCLEAS_SAMPLING
+                                                                                },
+                                };
+
+        if (!constData._useKvCache)
+        {
+#pragma warning disable CS0162
+            return new NPCContext(npcId, history, null, null, inferenceParams, systemPrompt);
+#pragma warning restore CS0162
+        }
+
+        var outputStreamHeaders = new List<string> { "User:", "Player:", "Assistant:", "Server:", "<|eot_id|>", "<|start_header_id|>" };
+        var npcLlamaContext = model.CreateContext(parameters);
+        var executor = new InteractiveExecutor(npcLlamaContext);
         var session = new ChatSession(executor, history);
         session.WithHistoryTransform(new PromptTemplateTransformer(UnityLLM.model, withAssistant: true));
-        
+
         session.WithOutputTransform(new LLamaTransforms.KeywordTextOutputStreamTransform (
             outputStreamHeaders, redundancyLength: constData._LLM_FILTER_BUFFER_NUM_CHARS
         ));
 
-        return new NPCContext(
-            npcId,
-            history,
-            executor,
-            session,
-            new InferenceParams { MaxTokens = constData._USER_LLM_OUTPUT_TOKEN_LIM, 
-                                    TokensKeep = tokensKeep, 
-                                    AntiPrompts = antiPrompts,
-                                    SamplingPipeline = new DefaultSamplingPipeline{Temperature = constData._NPC_LLM_TEMPERATURE, 
-                                                                                    RepeatPenalty = constData. _NPC_LLM_REPEAT_PENALTY,
-                                                                                    TopP = constData._NPC_LLM_NUCLEAS_SAMPLING
-                                                                                },
-                                },
-            systemPrompt
-        );
+        return new NPCContext(npcId, history, executor, session, inferenceParams, systemPrompt);
     }
 
     // Per-NPC inference — reuses the single ChatSession stored on the context so the
@@ -209,9 +213,29 @@ class UnityLLM : MonoBehaviour
         string resp = string.Empty;
         try
         {
-            await foreach (string text in ctx.Session.ChatAsync(new ChatHistory.Message(AuthorRole.User, prompt), ctx.InferenceParams))
+            if (constData._useKvCache)
             {
-                resp += text;
+                await foreach (string text in ctx.Session.ChatAsync(new ChatHistory.Message(AuthorRole.User, prompt), ctx.InferenceParams))
+                {
+                    resp += text;
+                }
+            }
+            else
+            {
+#pragma warning disable CS0162
+                if (sharedStateless == null)
+                {
+                    sharedStateless = new StatelessExecutor(model, parameters);
+                }
+                NPCHistoryManager.Append(ctx, AuthorRole.User, prompt);
+                string full = NPCHistoryManager.BuildPrompt(ctx);
+                await foreach (string text in sharedStateless.InferAsync(full, ctx.InferenceParams))
+                {
+                    resp += text;
+                }
+                resp = NPCHistoryManager.CleanOutput(resp);
+                NPCHistoryManager.Append(ctx, AuthorRole.Assistant, resp);
+#pragma warning restore CS0162
             }
 
             modelFailedToRespond = false;
@@ -223,15 +247,5 @@ class UnityLLM : MonoBehaviour
         }
         ctx.LastAccessed = DateTime.Now;
         return resp;
-    }
-
-    public static async Task<string> Summarize(string conversationText, int maxWords)
-    {
-        var ctx  = model.CreateContext(parameters);
-        var exec = new StatelessExecutor(model, parameters);
-        string prompt = $"Compress this conversation to <= {maxWords} words. Keep facts about the player and the NPC's stance. Drop pleasantries.\n\n{conversationText}";
-        string outp = "";
-        await foreach (var t in exec.InferAsync(prompt, new InferenceParams { MaxTokens = 128 })) outp += t;
-        return outp;
     }
 }

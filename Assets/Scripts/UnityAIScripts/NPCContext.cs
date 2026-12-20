@@ -38,6 +38,7 @@ public class NPCContext : NPCContext_intf
 
     public void Close()
     {
+        Executor?.Context?.Dispose();
         Session = null;
         Executor = null;
         History = null;

@@ -11,6 +11,17 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-07-17 - Claude Code (Opus 4.8) - getDialog takes an explicit user message (Fix A)
+**Component**: LLM_NPCController.cs (getDialog)
+**Observation**: `getDialog` derived the llama user turn from `userSpeech[^1]`, which after a closed session is the NPC's own last reply — see Dialogs_Logging for the full trace.
+**Changes Made**:
+- Added `string userMessage = null` parameter; llama path now sends `string.IsNullOrEmpty(userMessage) ? "Hello" : userMessage`.
+- `userSpeech` retained for the legacy `_tcp` path (`reformatDialog`).
+**Impact**: Player input is threaded explicitly from `DialogManager.TypeDialog` instead of being reverse-engineered from `dialog.Lines`, so re-opened NPCs get a clean turn and their `ctx.History` is no longer corrupted.
+**Recommendations**: Supersedes the 2026 first-turn `userSpeech.Count == 1 ? "Hello"` heuristic; that logic is now redundant and was removed.
+
+---
+
 ## [2025-08-06 15:45] - GitHub Copilot - AI NPC Dialog Input Validation
 **Component**: DialogManager.cs (affects AI NPC conversations)
 **Observation**: Implemented input validation to prevent AI NPCs from processing empty user input and making unnecessary LLM backend calls

@@ -11,6 +11,59 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-07-17 - Claude Code (Opus 4.8) - Fix B: Option B context-window trim (NoKvSlot fix)
+
+### Component: NPCHistoryManager.cs
+**Observation**: In Option B (`_useKvCache = false`), `BuildPrompt` templated the entire `ctx.History` with no trimming, so after ~4-5 turns (200-token replies + persona) the prompt exceeded `_LLM_CONTEXT_SIZE_TOKENS`, causing `llama_decode failed: 'NoKvSlot'` and an empty response.
+
+**Changes Made**:
+- `BuildPrompt` now trims before returning: computes `budget = _LLM_CONTEXT_SIZE_TOKENS - _USER_LLM_OUTPUT_TOKEN_LIM` (reserves room for the reply), then drops the oldest non-system message (`ctx.History.Messages.RemoveAt(1)`) and re-templates until the token count fits. `History[0]` (persona) is always preserved.
+- Added `TokenCount(text)` helper using `UnityLLM.model.NativeHandle.Tokenize(text, true, true, UTF8)` (special tokens parsed so the templated prompt counts accurately).
+- Added `using System.Text;`.
+
+**Impact**: Prevents `NoKvSlot` in the stateless path; conversations now roll a sliding window (persona + most recent turns) that fits the context. This is the crude drop-oldest guard — the seam where L1/L2/L3 summarization will later replace dropped turns with a compressed memory.
+
+**Recommendations**: Fix A (DialogManager feeding an NPC its own last reply as the user turn on re-open) is still open and independently corrupts `ctx.History`; address next. Consider lowering `_USER_LLM_OUTPUT_TOKEN_LIM` (200 is large for a 1024 window) so more real history survives each trim.
+
+---
+
+## 2026-07-17 - Claude Code (Opus 4.8) - Stateless (Option B) inference route + NPCHistoryManager
+
+### Component: constData.cs
+**Observation**: Added `_useKvCache` toggle so the persistent-KV route and the new stateless route can coexist by user choice.
+
+**Changes Made**:
+- Added `public const bool _useKvCache = true;` — `true` = Option A (persistent per-NPC `LLamaContext`/KV cache), `false` = Option B (stateless rebuild from stored `ChatHistory`).
+
+### Component: NPCHistoryManager.cs (NEW)
+**Observation**: Prompt/text-memory responsibility split out of `UnityLLM` into its own static utility, and `Summarize()` relocated here.
+
+**Changes Made**:
+- `Append(ctx, role, text)` — adds a turn to `ctx.History`.
+- `BuildPrompt(ctx)` — formats `ctx.History` to the model's Llama-3.2 template via `PromptTemplateTransformer.HistoryToText` (trim/summarization seam for future L1/L2/L3 tiering).
+- `CleanOutput(raw)` — strips residual role labels / special tokens (non-streaming analogue of `KeywordTextOutputStreamTransform`).
+- `Summarize(conversationText, maxWords)` — moved verbatim from `UnityLLM`; dropped the unused, leaking `model.CreateContext(parameters)` line and now references `UnityLLM.model` / `UnityLLM.parameters`.
+
+### Component: UnityLLM.cs
+**Observation**: The two inference entry points now branch on `_useKvCache`; `Summarize()` removed.
+
+**Changes Made**:
+- Added `private static StatelessExecutor sharedStateless;` — one lazily-created stateless executor reused for every NPC turn in Option B (peak footprint `1 x ContextSize`, no persistent per-NPC KV cache).
+- `CreateNPCContext`: in the `!_useKvCache` branch, skips `model.CreateContext(...)` entirely and returns a lightweight `NPCContext` (null executor/session, history + `InferenceParams` only). KV-cache branch unchanged apart from hoisting `InferenceParams` above the branch.
+- `talk2LLMWithContext`: KV path unchanged; new stateless path appends the user turn, builds the templated prompt, streams `sharedStateless.InferAsync`, cleans the output, and appends the assistant turn — all persisted in `ctx.History`.
+- Removed `Summarize()` (moved to `NPCHistoryManager`).
+
+### Component: NPCContext.cs
+**Observation**: `Close()` leaked the native KV cache (nulled references only).
+
+**Changes Made**: `Close()` now calls `Executor?.Context?.Dispose()` before nulling — frees VRAM promptly in Option A, harmless no-op in Option B.
+
+**Impact**: Memory is now user-selectable. Option A = `weights + activeNPCs x ~32MB`; Option B = `weights + ~32MB` (flat regardless of NPC count). Callers (`NPCController.Start`, `LLM_NPCController.getDialog`, `UnityLLMContextHasher`) unchanged — both methods branch internally.
+
+**Recommendations**: `BuildPrompt`'s trim step is currently a passthrough; wire the hierarchical L1/L2/L3 summarization (using `NPCHistoryManager.Summarize`) into it before Option B histories approach `_LLM_CONTEXT_SIZE_TOKENS`, or per-turn prefill cost will grow.
+
+---
+
 ## 2026-07-16 - Claude Code (Opus 4.8) - README accuracy pass vs current code
 
 ### Component: UnityAIScripts/README.md
