@@ -171,10 +171,11 @@ class UnityLLM : MonoBehaviour
     // Per-NPC context factory — call once per NPC on Start()
     public static NPCContext CreateNPCContext(GUID npcId, string systemPrompt)
     {
+        string styledSystemPrompt = NPCHistoryManager.WithReplyStyle(systemPrompt);
         var antiPrompts = new List<string> { "<|eot_id|>", "User:", "Player:" };
-        int tokensKeep = UnityLLM.model.NativeHandle.Tokenize(systemPrompt, true, false, Encoding.UTF8).Length;
+        int tokensKeep = UnityLLM.model.NativeHandle.Tokenize(styledSystemPrompt, true, false, Encoding.UTF8).Length;
         var history = new ChatHistory();
-        history.AddMessage(AuthorRole.System, systemPrompt);
+        history.AddMessage(AuthorRole.System, styledSystemPrompt);
 
         var inferenceParams = new InferenceParams { MaxTokens = constData._USER_LLM_OUTPUT_TOKEN_LIM,
                                     TokensKeep = tokensKeep,
@@ -188,7 +189,7 @@ class UnityLLM : MonoBehaviour
         if (!constData._useKvCache)
         {
 #pragma warning disable CS0162
-            return new NPCContext(npcId, history, null, null, inferenceParams, systemPrompt);
+            return new NPCContext(npcId, history, null, null, inferenceParams, styledSystemPrompt);
 #pragma warning restore CS0162
         }
 
@@ -202,7 +203,7 @@ class UnityLLM : MonoBehaviour
             outputStreamHeaders, redundancyLength: constData._LLM_FILTER_BUFFER_NUM_CHARS
         ));
 
-        return new NPCContext(npcId, history, executor, session, inferenceParams, systemPrompt);
+        return new NPCContext(npcId, history, executor, session, inferenceParams, styledSystemPrompt);
     }
 
     // Per-NPC inference — reuses the single ChatSession stored on the context so the
@@ -211,6 +212,7 @@ class UnityLLM : MonoBehaviour
     {
         string prompt = user.Length > 0 ? user : "Hello";
         string resp = string.Empty;
+        int generatedTokenCount = 0;
         try
         {
             if (constData._useKvCache)
@@ -218,7 +220,10 @@ class UnityLLM : MonoBehaviour
                 await foreach (string text in ctx.Session.ChatAsync(new ChatHistory.Message(AuthorRole.User, prompt), ctx.InferenceParams))
                 {
                     resp += text;
+                    generatedTokenCount++;
                 }
+                bool replyWasCutByTokenLimit = generatedTokenCount >= ctx.InferenceParams.MaxTokens;
+                if (replyWasCutByTokenLimit) resp = NPCHistoryManager.TrimToLastCompleteSentence(resp);
             }
             else
             {
@@ -228,12 +233,15 @@ class UnityLLM : MonoBehaviour
                     sharedStateless = new StatelessExecutor(model, parameters);
                 }
                 NPCHistoryManager.Append(ctx, AuthorRole.User, prompt);
-                string full = NPCHistoryManager.BuildPrompt(ctx);
+                string full = await NPCHistoryManager.BuildPrompt(ctx);
                 await foreach (string text in sharedStateless.InferAsync(full, ctx.InferenceParams))
                 {
                     resp += text;
+                    generatedTokenCount++;
                 }
                 resp = NPCHistoryManager.CleanOutput(resp);
+                bool replyWasCutByTokenLimit = generatedTokenCount >= ctx.InferenceParams.MaxTokens;
+                if (replyWasCutByTokenLimit) resp = NPCHistoryManager.TrimToLastCompleteSentence(resp);
                 NPCHistoryManager.Append(ctx, AuthorRole.Assistant, resp);
 #pragma warning restore CS0162
             }

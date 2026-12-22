@@ -11,6 +11,58 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-20 - Claude Code (Opus 5.5) - Reply-length controls + hierarchical L1/L2/L3 memory (Option B)
+
+### Component: constData.cs
+**Observation**: `_USER_LLM_OUTPUT_TOKEN_LIM = 200` both capped replies and reserved 200 tokens of the 1024 window that history could never use; there were no tunables for memory tiers.
+
+**Changes Made**:
+- `_USER_LLM_OUTPUT_TOKEN_LIM` 200 → 112 (≈2× headroom over the prompt-level target, so it acts only as a backstop).
+- Reply target: `_NPC_REPLY_MAX_SENTENCES = 2`, `_NPC_REPLY_MAX_WORDS = 35`.
+- Fold hysteresis: `_LLM_FOLD_TRIGGER_FRACTION = 0.85f`, `_LLM_FOLD_TARGET_FRACTION = 0.6f`, `_LLM_MIN_VERBATIM_MESSAGES = 2`.
+- L2: `_LLM_SUMMARY_MAX_WORDS = 60`, `_LLM_SUMMARY_TEMPERATURE = 0.2f`, `_LLM_SUMMARY_REPEAT_PENALTY = 1.0f` (penalty off so names in the input can be copied).
+- L3: `_LLM_REMEMBERED_FACTS_CAPACITY = 8`, `_LLM_FADING_KEYWORDS_CAPACITY = 16`, `_LLM_KEYWORDS_PER_FOLD = 4`, `_LLM_KEYWORD_MIN_SCORE = 2`.
+
+### Component: NPCMemoryExtractor.cs (NEW)
+**Observation**: L3 needs to retain hard facts without spending an inference.
+
+**Changes Made**:
+- `RememberFacts` — speaker-aware regex facts from evicted turns ("my name is X" → "the player's name is X" from the player, "your name is X" from the NPC; also "call me", "secret word/code/password is", "I'm from"). Same-subject facts replace older ones.
+- `RememberKeywords` — stopword-filtered frequency ranking with boosts for mid-text capitalised words and numbers; only words scoring ≥ `_LLM_KEYWORD_MIN_SCORE` are kept.
+- Both lists are LRU-ordered: re-mentioned items move to the back; `DropOldest` dequeues from the front at capacity.
+- Pure C# (no model dependency).
+
+### Component: NPCHistoryManager.cs
+**Observation**: Fix B's drop-oldest trim discarded facts (e.g. a secret word) permanently; old `Summarize` was untemplated, had no antiprompt, and was never called. Truncated replies were stored in history and imitated on later turns.
+
+**Changes Made**:
+- `BuildPrompt` is now `async Task<string>`. When the composed prompt passes 85% of budget, `FoldOldestTurnsIntoMemory` evicts the oldest turns down to 60% (keeping ≥ 2 verbatim messages), runs L3 extraction first (cannot fail), then folds the batch into the L2 summary with one call. Fix B's hard drop loop is kept as the final NoKvSlot guarantee.
+- `Compose` / `SystemPromptWithMemory` — builds a throwaway `ChatHistory` each turn: persona + "You know for certain" (facts) + "Earlier in this conversation" (summary) + "Faint memories" (keywords), then the verbatim L1 turns. `ctx.History[0]` is never mutated.
+- `Summarize` replaced by `SummarizeConversation` — Llama-3.2 templated System/User request, lazily-created `summarizer` `StatelessExecutor`, `<|eot_id|>` antiprompt, low-temperature pipeline, NPC-perspective output ("you" / "the player"; input uses "The player said:" to avoid the `Player:` header). `SummarizeOrKeepPrevious` keeps the old summary on exception or empty output.
+- `WithReplyStyle(persona)` — appends the sentence/word target to every persona.
+- `TrimToLastCompleteSentence` / `IsCompleteReply` — cuts a token-limit-truncated reply back to its last complete sentence (honours closing quotes/asterisks and closed `*actions*`; appends "…" when the only break is in the first third).
+- `LogMemoryFold` — logs evicted count, facts, keywords and summary when `_llmDebug`.
+
+### Component: NPCContext_intf.cs / NPCContext.cs
+**Changes Made**: Added `ConversationSummary` (L2), `RememberedFacts` and `FadingKeywords` (L3). `Close()` clears them.
+
+### Component: UnityLLM.cs
+**Changes Made**:
+- `CreateNPCContext` builds `styledSystemPrompt` via `WithReplyStyle` and uses it for `tokensKeep`, `history[0]` and both `NPCContext` constructions (both routes get the length rule).
+- `talk2LLMWithContext` counts streamed tokens; when the count reaches `MaxTokens` the reply is trimmed with `TrimToLastCompleteSentence` (both routes). Stateless route now `await`s `BuildPrompt` and trims before appending to history.
+
+**Impact**: Facts like a player's name or secret word survive context pressure verbatim in L3 even when L2 paraphrases or fails; older conversation degrades as verbatim → summary → keywords → dequeued. Summarisation runs only on fold turns (roughly every 4–6 turns), adds no persistent VRAM, and only on the stateless route (`_useKvCache = false`); the KV route still relies on `TokensKeep` rotation. Replies are steered short by the prompt, with the token limit as a backstop and no mid-sentence cuts stored in history.
+
+**Verification**: Compiled with the project's generated `Assembly-CSharp.csproj` plus the new file — 0 errors, no new warnings. Fact/keyword extraction and sentence trimming exercised in a scratch console harness against the compiled assembly. Not yet run in the Unity editor against the live model.
+
+**Recommendations**:
+- Play-test a long conversation with `_llmDebug = true` and inspect the `Memory fold` log lines for summary quality.
+- In the KV route, `ChatSession` stores the untrimmed reply internally; only the displayed text is trimmed.
+- Optional: run the fold right after a reply (stored as a `Task` on the context and awaited by the next `BuildPrompt`) to hide summarisation latency behind the typing animation.
+- Memory trait (#6): make L3 capacities per-NPC and add time-based decay.
+
+---
+
 ## 2026-07-17 - Claude Code (Opus 4.8) - Fix B: Option B context-window trim (NoKvSlot fix)
 
 ### Component: NPCHistoryManager.cs
