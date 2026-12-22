@@ -18,10 +18,10 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Coordinates with AuthManager for secure AI server communication
 
 ### constData.cs
-**Compile-time feature flags** controlling which AI backend is active.
-- `_tcp` (`const bool`, default `false`): `false` = llama.cpp in-process via LLamaSharp; `true` = legacy Python TCP server
-- `_llmDebug` (`const bool`, default `true`): when `true`, `UnityLLM.Awake()` runs a startup test conversation (Bob prompt) to validate llama.cpp inference; when `false`, it just logs that per-NPC context mode is active
-- Because the values are `const`, the compiler dead-code-eliminates the inactive branch — zero runtime overhead
+**Game-side compile-time constants.** Every LLM engine constant now lives in `LLMEngine/Config/LLMConstData.cs`.
+- `_tcp` (`const bool`, default `false`): `false` = llama.cpp in-process via the `LLMEngine` assembly; `true` = legacy Python TCP server
+- `_NPC_CONVERSATION_OPENER` (`const string`, `"Hello"`): the first player line sent when an AI conversation starts (replaces the old hidden "Hello" substitution inside the engine)
+- Because `_tcp` is `const`, the compiler dead-code-eliminates the inactive branch — zero runtime overhead
 - **Rename note**: Previously named `USING_TCP`; renamed to `_tcp` for consistency
 
 ### GameLayers.cs
@@ -33,8 +33,8 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 
 ### Hasher.cs
 **TCP connection management system** for AI NPC network connections (legacy `_tcp` path).
-- Maintains hash table mapping NPC GUIDs to TCP connections (`Dictionary<GUID, ConnectionInfo>`)
-- Only used when `constData._tcp = true`; the llama.cpp path uses `UnityLLMContextHasher` instead
+- Maintains hash table mapping NPC ids to TCP connections (`Dictionary<Guid, ConnectionInfo>`, `System.Guid` since `UnityEditor.GUID` is editor-only)
+- Only used when `constData._tcp = true`; the llama.cpp path keeps contexts inside the `LLMEngine` assembly
 - Singleton pattern for global connection access
 - Handles connection lifecycle management and cleanup
 - Provides connection validation and retrieval methods
@@ -99,7 +99,7 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Protocol definition for AI service communication with session validation
 - **Authentication Required**: All connections must authenticate via AuthManager IPC system
 - Supports secure multi-NPC concurrent connections with individual session tokens
-- **Legacy path**: Primary inference now handled by `/UnityAIScripts` via LLamaSharp
+- **Legacy path**: Primary inference now handled by `/LLMEngine` via LLamaSharp
 
 ### `/ServerFiles-API`
 **Extended API communication** for additional server functionality.
@@ -107,11 +107,13 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Extended server communication protocols
 - Additional network service integrations
 
-### `/UnityAIScripts`
-**In-process LLM integration** using LLamaSharp (llama.cpp). Active when `constData._tcp = false` (default).
-- `UnityLLM`: singleton model manager; exposes `CreateNPCContext()` factory and `talk2LLMWithContext()` inference
-- `UnityLLMContextHasher`: GUID-keyed dictionary of per-NPC `LLamaContext` instances
-- `NPCContext` / `NPCContext_intf`: plain C# data container for per-NPC conversation state
+### `/LLMEngine` (separate assembly: `LLMEngine.asmdef`)
+**In-process LLM engine** using LLamaSharp (llama.cpp). Active when `constData._tcp = false` (default). Formerly `/UnityAIScripts`.
+- Game code uses only the public API: `UnityLLM.Instance` (`LLMEngine_intf`), `NPCRequest`, `NPCReply`, `LLMEngineException` / `LLMFailure`, and `LLMConstData`
+- `Backend/`: `UnityLLM` (model load, inference) and `LLamaNativeBackendLoader` (CUDA first, explicit logged CPU fallback)
+- `Context/`, `Memory/`: internal per-NPC state, prompt building and L1/L2/L3 memory
+- `Editor/` (`LLMEngine.Editor.asmdef`): `LLamaBackendSetup` plugin fixer and `LLamaCpuBackendBuildCopier` post-build step
+- See `LLMEngine/README.md`
 
 ### `/UnityEngineHelper`
 **Unity Editor integration utilities** for development workflow enhancement.
@@ -119,6 +121,7 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Editor-specific development tools and utilities
 - Development-time workflow support and debugging tools
 - **DomainReloadHelper**: Prevents editor hanging during assembly reloads by managing IPC and network resource cleanup; TCP cleanup only runs when `constData._tcp = true`
+- `LLamaBackendSetup` moved to `/LLMEngine/Editor`
 
 ## Technical Design Patterns
 Multiple systems use singleton pattern for global access:

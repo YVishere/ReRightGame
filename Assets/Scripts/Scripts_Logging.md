@@ -86,3 +86,15 @@ This file is used by agentic models to log analysis, observations, and insights 
 ---
 
 ```
+
+## 2026-12-23 - Claude Code (Opus 5.5) - LLMEngine module + build blockers (#14/#15)
+
+### Component: constData.cs, Hasher.cs, folder layout
+**Changes Made**:
+- `UnityAIScripts/` renamed to `LLMEngine/` (own `LLMEngine.asmdef`, subfolders API/Config/Backend/Context/Memory/Editor). `UnityEngineHelper/LLamaBackendSetup.cs` moved to `LLMEngine/Editor/`. Untracked `.meta` files moved alongside to preserve script GUIDs.
+- `constData` reduced to `_tcp` and `_NPC_CONVERSATION_OPENER`; every engine constant moved to `LLMEngine/Config/LLMConstData.cs` with unchanged names.
+- `Hasher.cs`: `UnityEditor.GUID` → `System.Guid`, `using UnityEditor;` removed.
+
+**Impact**: Assembly-CSharp no longer depends on `UnityEditor` outside `#if UNITY_EDITOR`; the engine compiles as a separate assembly that game code reaches only through its public API.
+
+**Recommendations**: Compile in Unity and run a Windows x64 build to confirm #14 is closed.

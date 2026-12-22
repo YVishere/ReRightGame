@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Net.Sockets;
 using System.Threading.Tasks;
 using Unity.VisualScripting;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.TextCore.Text;
 
@@ -30,7 +29,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
     private bool isAI = false;
 
     //Unique ID for each NPC
-    public GUID npcID { get; private set; }
+    public Guid npcID { get; private set; }
 
     private bool stopRetrying = false;
     private string npcPersonality;
@@ -76,7 +75,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
             state = oldState; //return to whatever the npc was doing before
             OnNPCInteractEnd?.Invoke();
             charMove.restoreOldLookTowards();
-        }, isAI));
+        }, isAI, constData._NPC_CONVERSATION_OPENER));
     }
 
     private void dialogBecomesContext()
@@ -92,7 +91,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
         animator = GetComponent<CharacterAnimator>();
         GetComponent<NpcInit>()?.Init();
         interactManagers = GetComponentsInChildren<InteractManager>();
-        npcID = GUID.Generate();
+        npcID = Guid.NewGuid();
     }
 
     private void Start()
@@ -109,8 +108,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
             }
             else
             {
-                NPCContext ctx = UnityLLM.CreateNPCContext(npcID, npcPersonality);
-                UnityLLMContextHasher.Instance.HashNPC(npcID, ctx);
+                UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality);
             }
         }
 
@@ -179,7 +177,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
             }
             else
             {
-                UnityLLMContextHasher.Instance.getNPCContext(npcID)?.Close();
+                UnityLLM.Instance.CloseNPCContext(npcID);
                 Debug.Log("NPCController: OnDestroy - Closed NPC llama.cpp context");
             }
         }

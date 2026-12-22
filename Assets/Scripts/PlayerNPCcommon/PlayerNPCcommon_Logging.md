@@ -12,3 +12,15 @@ This file is used by agentic models to log analysis, observations, and insights 
 ---
 
 <!-- Agentic models: Add your logging entries below this line -->
+
+## 2026-12-23 - Claude Code (Opus 5.5) - Removed editor-only using
+
+### Component: CharacterMove.cs
+**Observation**: `using UnityEditor.Experimental.GraphView;` was unused and blocks player builds.
+
+**Changes Made**: Removed the using.
+
+**Impact**: No behaviour change.
+
+**Recommendations**: None.
+

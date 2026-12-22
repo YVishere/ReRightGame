@@ -37,6 +37,26 @@ How these changes will improve documentation quality and user understanding.
 
 <!-- Move completed items here with completion timestamp -->
 
+## 2026-12-23 - Claude Code (Opus 5.5) - LLMEngine module documentation
+
+**README Files Modified**:
+- `Assets/Scripts/LLMEngine/README.md` (moved from `UnityAIScripts/`, rewritten)
+- `Assets/Scripts/README.md`, `Assets/Scripts/NPC/README.md`, `Assets/Scripts/Dialogs/README.md`, `Assets/Scripts/UnityEngineHelper/README.md`, `Assets/Scripts/ServerFiles/README.md`
+- `README.md`, `LLM.md`
+
+**Modification Type**: Restructure
+
+**Reason**: `UnityAIScripts` became the `LLMEngine` assembly with a public API, typed exceptions, `System.Guid` ids and a CUDA → CPU native backend fallback; the old README still described the static constructor, `GUID` API and `talk2LLM`.
+
+**Changes**:
+1. New engine README: directory map, public API, `LLMFailure` table, backend folder layout, config table, troubleshooting
+2. `constData` docs reduced to `_tcp` + `_NPC_CONVERSATION_OPENER`; engine constants documented under `LLMConstData`
+3. NPC/Dialogs READMEs describe the new call sites and the close-on-failure dialog behaviour
+
+**Impact Assessment**: Docs match the code after #14/#15.
+
+**Priority**: Medium
+
 ## 2026-07-16 - Claude Code (Opus 4.8) - UnityAIScripts README accuracy pass
 
 **README Files Modified**:

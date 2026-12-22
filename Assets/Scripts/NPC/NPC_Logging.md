@@ -11,6 +11,25 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-23 - Claude Code (Opus 5.5) - NPC call sites moved to the LLMEngine API
+
+### Component: NPCController.cs
+**Observation**: `npcID` was `UnityEditor.GUID` (editor-only, breaks player builds); `Start()` built and hashed engine internals directly; `OnDestroy()` used `?.Close()`, silently skipping a missing context.
+
+**Changes Made**:
+- `npcID` is `System.Guid` from `Guid.NewGuid()`; `using UnityEditor;` removed.
+- `Start()` calls `UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality)`; `OnDestroy()` calls `UnityLLM.Instance.CloseNPCContext(npcID)`.
+- `Interact()` passes `constData._NPC_CONVERSATION_OPENER` as the first player line.
+
+### Component: LLM_NPCController.cs
+**Changes Made**:
+- `getDialog(List<string>, Guid npcID, string userMessage)`, userMessage now required; the llama path sends `new NPCRequest(npcID, userMessage)` and returns `reply.Text`.
+- Removed the "Hello" substitution and the `catch { throw e; }` that reset stack traces. TCP branch wrapped in `#pragma warning disable CS0162`.
+
+**Impact**: Engine failures (`LLMEngineException`) propagate to `DialogManager` intact.
+
+**Recommendations**: `generatePersonality` still returns one generic default persona for every NPC (checklist #10).
+
 ## 2026-07-17 - Claude Code (Opus 4.8) - getDialog takes an explicit user message (Fix A)
 **Component**: LLM_NPCController.cs (getDialog)
 **Observation**: `getDialog` derived the llama user turn from `userSpeech[^1]`, which after a closed session is the NPC's own last reply — see Dialogs_Logging for the full trace.

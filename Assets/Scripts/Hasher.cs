@@ -2,12 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Net.Sockets;
 using Unity.VisualScripting;
-using UnityEditor;
 using UnityEngine;
 
 public class Hasher : MonoBehaviour
 {
-    private Dictionary<GUID, ConnectionInfo> npcHash = new Dictionary<GUID, ConnectionInfo>();
+    private Dictionary<Guid, ConnectionInfo> npcHash = new Dictionary<Guid, ConnectionInfo>();
     public static Hasher Instance { get; private set; }
     private bool applicationOver = false;
     public void Awake()
@@ -15,11 +14,11 @@ public class Hasher : MonoBehaviour
         Instance = this;
     }
 
-    public bool containsNPC(GUID npcID){
+    public bool containsNPC(Guid npcID){
         return npcHash.ContainsKey(npcID);
     }   
 
-    public ConnectionInfo getNPCConnection(GUID npcID){
+    public ConnectionInfo getNPCConnection(Guid npcID){
         
         if(containsNPC(npcID)){
             return npcHash[npcID];
@@ -28,13 +27,13 @@ public class Hasher : MonoBehaviour
     }
 
     private void displayHashedNPCs(){
-        foreach (KeyValuePair<GUID, ConnectionInfo> kvp in npcHash){
+        foreach (KeyValuePair<Guid, ConnectionInfo> kvp in npcHash){
             Debug.Log("Key: " + kvp.Key + " Value: " + kvp.Value.IsConnected);
         }
     }
 
     void OnApplicationQuit(){
-        foreach (KeyValuePair<GUID, ConnectionInfo> kvp in npcHash){
+        foreach (KeyValuePair<Guid, ConnectionInfo> kvp in npcHash){
             kvp.Value.Close();
         }
         npcHash.Clear();
@@ -46,14 +45,14 @@ public class Hasher : MonoBehaviour
     // {
     // }
 
-    public bool HashNPC(GUID npcID, TcpClient clientID)
+    public bool HashNPC(Guid npcID, TcpClient clientID)
     {
         //Establish connection and then hash the NPC with clientID
         if (applicationOver || this == null || gameObject == null)
         {
             if (npcHash.Count != 0)
             {
-                foreach (KeyValuePair<GUID, ConnectionInfo> kvp in npcHash)
+                foreach (KeyValuePair<Guid, ConnectionInfo> kvp in npcHash)
                 {
                     kvp.Value.Close();
                 }

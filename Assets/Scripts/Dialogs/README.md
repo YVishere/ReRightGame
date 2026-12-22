@@ -33,6 +33,12 @@ The dialog system operates as a centralized conversation manager that coordinate
   - `isTyping`: Prevents input during text animation
   - `currentLine`: Tracks progression through scripted dialogs
   - `isAI`: Mode flag determining interaction behavior
+  - `currentNpcID`: NPC id of the open conversation (`System.Guid`), passed to `TypeDialog`
+- **Failure Handling**:
+  - `waitForDialog(task, onSuccess, onFailure)` reports faulted or cancelled LLM tasks through `onFailure` with the base exception
+  - On failure `ShowDialog` calls `Debug.LogException` and `closeDialog()` and stops; it no longer types a stale line or the persona
+  - `closeDialog()` replaces the three duplicated close blocks
+  - The input field limit reads `LLMConstData._USER_LLM_INPUT_CHAR_LIM`, the same limit `NPCRequest` enforces
 - **Input Handling**:
   - E key / Enter key for dialog progression
   - Return key for AI conversation submission

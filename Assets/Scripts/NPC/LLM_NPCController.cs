@@ -1,7 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Unity.VisualScripting;
-using UnityEditor;
 using UnityEngine;
 
 public class LLM_NPCController : MonoBehaviour
@@ -31,29 +31,25 @@ public class LLM_NPCController : MonoBehaviour
         return formatted;
     }
 
-    public async Task<string> getDialog(List<string> userSpeech, GUID npcID, string userMessage = null){
-        try{
-            string dialog;
-            if (constData._tcp)
-            {
-                Debug.Log("Still connected to NPC: " + Hasher.Instance.getNPCConnection(npcID).Client.Connected);
-                string conversation = reformatDialog(userSpeech);
-                Debug.Log("Sending to TCP server ----------- " + conversation);
-                dialog = await ServerSocketC.Instance.NPCRequest(conversation, Hasher.Instance.getNPCConnection(npcID).Client, Hasher.Instance.getNPCConnection(npcID).Stream);
-            }
-            else
-            {
-                NPCContext_intf ctx = UnityLLMContextHasher.Instance.getNPCContext(npcID);
-                string userMsg = string.IsNullOrEmpty(userMessage) ? "Hello" : userMessage;
-                Debug.Log("Sending to LLM ----------- " + userMsg);
-                dialog = await UnityLLM.Instance.talk2LLMWithContext(ctx, userMsg);
-            }
-            Debug.Log("Got back from LLM --------- " + dialog);
-            return dialog;
-        }catch (System.Exception e){
-            Debug.Log(e.Message);
-            throw e;
+    public async Task<string> getDialog(List<string> userSpeech, Guid npcID, string userMessage){
+        string dialog;
+        if (constData._tcp)
+        {
+#pragma warning disable CS0162
+            Debug.Log("Still connected to NPC: " + Hasher.Instance.getNPCConnection(npcID).Client.Connected);
+            string conversation = reformatDialog(userSpeech);
+            Debug.Log("Sending to TCP server ----------- " + conversation);
+            dialog = await ServerSocketC.Instance.NPCRequest(conversation, Hasher.Instance.getNPCConnection(npcID).Client, Hasher.Instance.getNPCConnection(npcID).Stream);
+#pragma warning restore CS0162
         }
+        else
+        {
+            Debug.Log("Sending to LLM ----------- " + userMessage);
+            NPCReply reply = await UnityLLM.Instance.talk2LLMWithContext(new NPCRequest(npcID, userMessage));
+            dialog = reply.Text;
+        }
+        Debug.Log("Got back from LLM --------- " + dialog);
+        return dialog;
     }
 
     public string generatePersonality(bool custom = false, string customPersonality = "You are the first npc in this game who is connected to an LLM"){

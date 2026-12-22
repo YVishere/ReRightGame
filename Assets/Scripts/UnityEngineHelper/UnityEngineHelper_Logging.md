@@ -94,3 +94,15 @@ This file is used by agentic models to log analysis, observations, and insights 
 ---
 
 <!-- Agentic models: Add your logging entries below this line -->
+
+## 2026-12-23 - Claude Code (Opus 5.5) - LLamaBackendSetup moved to LLMEngine/Editor
+
+### Component: LLamaBackendSetup.cs
+**Changes Made**:
+- Moved to `Assets/Scripts/LLMEngine/Editor/` (editor-only `LLMEngine.Editor.asmdef`); `using UnityEditor;` moved inside `#if UNITY_EDITOR`.
+- Cpu backend DLLs are now also disabled for Standalone Win64, because they were Win64-enabled and would have put duplicate `llama.dll` files into a build.
+- The CPU fallback DLLs reach players through the new `LLamaCpuBackendBuildCopier` post-build step instead.
+
+**Impact**: `DomainReloadHelper.cs` is now the only script in this folder.
+
+**Recommendations**: See `LLMEngine/LLMEngine_Logging.md` for the full entry.

@@ -91,3 +91,14 @@ This file is used by agentic models to log analysis, observations, and insights 
 ---
 
 <!-- Agentic models: Add your logging entries below this line -->
+
+## 2026-12-23 - Claude Code (Opus 5.5) - Removed editor-only using
+
+### Component: ServerSocketC.cs
+**Observation**: `using UnityEditor.PackageManager.Requests;` was unused ("Request" appears only inside a string) and blocks player builds.
+
+**Changes Made**: Removed the using. `Hasher.cs` (TCP connection map) now keys on `System.Guid`.
+
+**Impact**: No behaviour change on the TCP path.
+
+**Recommendations**: `Hasher.getNPCConnection` still returns `null` for unknown ids (checklist #18).

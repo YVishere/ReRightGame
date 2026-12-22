@@ -20,11 +20,12 @@ The exact path is configured in `UnityLLM.cs` → `modelPath`.
 Inference runs **in-process** inside Unity via the **LLamaSharp** plugin (llama.cpp bindings). No Python process is started.
 
 ### How per-NPC context works
-1. `UnityLLM` loads the shared `LLamaWeights` once on startup (`public static model`).
-2. Each AI NPC calls `UnityLLM.CreateNPCContext(npcID, systemPrompt)` in `Start()`, which creates a fresh `LLamaContext` + `InteractiveExecutor` + `ChatHistory` seeded with the NPC's personality.
-3. The context is registered in `UnityLLMContextHasher` keyed by the NPC's Unity GUID.
-4. On each player message, `LLM_NPCController.getDialog()` retrieves the NPC's context and calls `UnityLLM.talk2LLMWithContext()`, so conversation history is fully isolated per character.
-5. On NPC destroy, `NPCController.OnDestroy()` calls `ctx.Close()` to free the `LLamaContext`.
+The engine is its own assembly in `Assets/Scripts/LLMEngine` (see its README).
+1. `UnityLLM.Awake()` preloads the native backend (CUDA 12 first, explicit logged fallback to the CPU backend that matches the processor) and loads the shared `LLamaWeights` once.
+2. Each AI NPC calls `UnityLLM.Instance.CreateNPCContext(npcID, systemPrompt)` in `Start()`; the engine keeps the per-NPC context keyed by a `System.Guid`.
+3. On each player message, `LLM_NPCController.getDialog()` sends `new NPCRequest(npcID, message)` to `UnityLLM.Instance.talk2LLMWithContext()` and gets an `NPCReply`, so conversation history is fully isolated per character.
+4. Every failure is an `LLMEngineException` with an `LLMFailure` code; `DialogManager` logs it and closes the dialog.
+5. On NPC destroy, `NPCController.OnDestroy()` calls `UnityLLM.Instance.CloseNPCContext(npcID)`.
 
 ---
 
@@ -53,7 +54,8 @@ Location: `Assets/Scripts/constData.cs`
 ```csharp
 public class constData
 {
-    public const bool _tcp = false; // false = llama.cpp in-process | true = Python TCP server
+    public const bool _tcp = false;
+    public const string _NPC_CONVERSATION_OPENER = "Hello";
 }
 ```
 

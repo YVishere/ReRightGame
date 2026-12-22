@@ -33,9 +33,9 @@ If the compile time/reloading domain time/enter play mode time are too long, the
 ## Current Progress
 
 - ✅ **llama.cpp in-process inference** via LLamaSharp — no Python dependency at runtime.
-- ✅ **Per-NPC independent conversation contexts** — each AI NPC registers its own `NPCContext` on `Start()` via `UnityLLM.CreateNPCContext()`.
+- ✅ **Per-NPC independent conversation contexts** — each AI NPC creates its own context on `Start()` via `UnityLLM.Instance.CreateNPCContext()`.
 - ✅ **`constData._tcp` flag** — single constant toggles entire TCP vs llama.cpp code paths (dead-code-eliminated by the compiler when `false`).
-- ✅ **`UnityLLMContextHasher`** — GUID-keyed dictionary provides isolated context retrieval per NPC.
+- ✅ **`LLMEngine` assembly** — engine isolated behind `LLMEngine_intf` with typed `LLMEngineException` errors and a CUDA → CPU native backend fallback.
 - ✅ Using pipes for in-memory handshake before establishing TCP communication (legacy path).
 - ✅ Reliable connection management with delays and retry logic (legacy path).
 - ✅ TCP server implementation for Python ↔ Unity communication (legacy path).

@@ -11,6 +11,21 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-23 - Claude Code (Opus 5.5) - LLM failures close the dialog
+
+### Component: DialogManager.cs
+**Observation**: `waitForDialog` only logged a faulted task, then `ShowDialog` typed `dialog.Lines[0]` anyway, which showed a stale reply or the NPC persona. `TypeDialog` had `GUID npcID = default`, and line 53 passed no id. Three identical close blocks.
+
+**Changes Made**:
+- `waitForDialog(task, onSuccess, onFailure)` routes faulted (base exception) and cancelled tasks to `onFailure`.
+- `ShowDialog` logs the failure with `Debug.LogException`, calls `closeDialog()` and stops.
+- New `closeDialog()` replaces the duplicated blocks; new `currentNpcID` field; `TypeDialog` takes a required `Guid npcID`.
+- Input limit reads `LLMConstData._USER_LLM_INPUT_CHAR_LIM`; `UnityEditor.GUID` → `System.Guid`.
+
+**Impact**: A failed LLM turn ends the conversation cleanly and the NPC returns to its previous state through `onFinishSpeaking`.
+
+**Recommendations**: Consider an in-world "the NPC is lost in thought" line driven by `LLMFailure` instead of closing silently.
+
 ## 2026-07-17 - Claude Code (Opus 4.8) - Fix A: re-open no longer feeds NPC its own last reply
 **Component**: DialogManager.cs (ShowDialog, TypeDialog), NPC/LLM_NPCController.cs (getDialog)
 **Observation**: The AI user turn was derived from `dialog.Lines[^1]`. After a session closed, the last element of `Lines` was the NPC's own reply (from `append(result)` with no trailing user append), so re-opening an NPC sent that reply back as the player's message — polluting the NPC's `ctx.History` and making it continue as its prior invented persona.

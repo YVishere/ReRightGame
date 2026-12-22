@@ -4,7 +4,7 @@ This directory contains the comprehensive NPC system that powers both traditiona
 
 ## Architecture Overview
 
-The NPC system implements a modular character architecture where NPCs can operate in two modes: traditional scripted behavior or AI-enhanced dynamic personalities. AI NPCs register a per-NPC `LLamaContext` with `UnityLLMContextHasher` on startup (llama.cpp path), or establish individual TCP connections to the Python LLM server (legacy TCP path). The active path is controlled by `constData._tcp`.
+The NPC system implements a modular character architecture where NPCs can operate in two modes: traditional scripted behavior or AI-enhanced dynamic personalities. AI NPCs create a per-NPC context through `UnityLLM.Instance.CreateNPCContext()` on startup (llama.cpp path, `LLMEngine` assembly), or establish individual TCP connections to the Python LLM server (legacy TCP path). The active path is controlled by `constData._tcp`.
 
 ## Core Components
 
@@ -16,14 +16,15 @@ The NPC system implements a modular character architecture where NPCs can operat
   - State-driven behavior with smooth transitions
   - Timer-based pattern cycling for natural movement
 - **Technical Details**:
-  - GUID-based unique identification for AI connection management
+  - `System.Guid npcID` (`Guid.NewGuid()` in `Awake()`) for AI context and connection management
   - Event system for interaction notifications (`OnNPCInteractStart`, `OnNPCInteractEnd`)
   - Integration with `CharacterMove` for shared movement mechanics
   - Collision-aware interaction validation through `InteractManager` components
 - **AI Integration**:
   - Automatic AI detection via Unity tags (`NPC_AI`)
   - `npcPersonality` field captures personality string from `LLM_NPCController.generatePersonality()`
-  - **llama.cpp path** (`_tcp = false`): calls `UnityLLM.CreateNPCContext(npcID, npcPersonality)` and registers with `UnityLLMContextHasher` on `Start()`; calls `ctx.Close()` on `OnDestroy()`
+  - **llama.cpp path** (`_tcp = false`): calls `UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality)` on `Start()` and `UnityLLM.Instance.CloseNPCContext(npcID)` on `OnDestroy()`; engine failures throw `LLMEngineException` instead of being skipped
+  - `Interact()` opens AI conversations with `constData._NPC_CONVERSATION_OPENER` as the first player line
   - **TCP path** (`_tcp = true`): async TCP connection establishment via `ServerSocketC`; connection stored in `Hasher` by GUID
   - Dynamic dialog generation through `LLM_NPCController`
 - **Movement Patterns**:
@@ -38,10 +39,10 @@ The NPC system implements a modular character architecture where NPCs can operat
 - **Technical Details**:
   - Dispatches on `constData._tcp` to select inference path
   - Async communication with correct backend
-  - Error handling and connection validation
+  - No local try/catch: exceptions propagate to `DialogManager`, which logs them and closes the dialog
   - Dialog history management for context-aware responses
 - **Conversation Management**:
-  - **llama.cpp path**: retrieves `NPCContext_intf` from `UnityLLMContextHasher` by NPC GUID; calls `UnityLLM.Instance.talk2LLMWithContext()` — history is natively maintained in the NPC's `ChatSession`
+  - **llama.cpp path**: `getDialog(userSpeech, npcID, userMessage)` (userMessage required) builds `new NPCRequest(npcID, userMessage)` and returns `(await UnityLLM.Instance.talk2LLMWithContext(request)).Text`; history and memory live inside the engine
   - **TCP path**: formats request as `Invoke:::prompt:::Context:::history` via `reformatDialog()`; sends via `ServerSocketC.NPCRequest()` using the NPC's `TcpClient` from `Hasher`
   - Personality generation for unique NPC characteristics
 
