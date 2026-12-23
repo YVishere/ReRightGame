@@ -1,7 +1,9 @@
 {
     "name": "LLMEngine",
     "rootNamespace": "",
-    "references": [],
+    "references": [
+        "GameState"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

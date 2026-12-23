@@ -11,6 +11,17 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-23 - Claude Code (Opus 5.5) - NPC Memory trait and game-clock stamps
+
+### Component: NPCController.cs, LLM_NPCController.cs
+**Changes Made**:
+- `NPCController` gains `[SerializeField] int memoryHalfLifeGameMinutes = 120` and passes `NPCMemoryTrait.FromGameMinutes(...)` to `CreateNPCContext`.
+- `getDialog` stamps requests with `GameClock.Instance.Now`.
+
+**Impact**: Each NPC's memory metadata (last conversation time) is in game time and its forgetting speed is a per-NPC inspector value.
+
+**Recommendations**: Tune half-lives per character. The initial value is the named constant `constData._NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES` (120); the goal is for persona generation (#10) to produce each NPC's half-life alongside its personality.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - NPC call sites moved to the LLMEngine API
 
 ### Component: NPCController.cs

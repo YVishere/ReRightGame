@@ -12,7 +12,10 @@ internal interface NPCContext_intf
     ChatSession Session { get; set; }
     InferenceParams InferenceParams { get; set; }
     string SystemPrompt { get; set; }
-    DateTime LastAccessed { get; set; }
+    NPCMemoryTrait MemoryTrait { get; }
+    GameTimestamp? LastConversationAt { get; set; }
+    MemoryDecayStage DecayStage { get; set; }
+    bool ConversationInFlight { get; set; }
     string ConversationSummary { get; set; }
     List<string> RememberedFacts { get; }
     List<string> FadingKeywords { get; }

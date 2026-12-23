@@ -13,6 +13,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
     [SerializeField] List<Vector2> walkPoints;
     [SerializeField] float timerBetweenPattern = 1f;
     [SerializeField] bool ogAI = false;
+    [SerializeField] int memoryHalfLifeGameMinutes = constData._NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES;
 
     public enum NPCState { Idle, Walking, Speaking }
     CharacterMove charMove;
@@ -108,7 +109,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
             }
             else
             {
-                UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality);
+                UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality, NPCMemoryTrait.FromGameMinutes(memoryHalfLifeGameMinutes));
             }
         }
 

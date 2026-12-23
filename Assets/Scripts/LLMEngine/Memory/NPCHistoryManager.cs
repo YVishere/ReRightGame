@@ -72,7 +72,35 @@ internal static class NPCHistoryManager
     {
         int evictCount = CountOldestMessagesToEvict(ctx, transform, targetTokens);
         if (evictCount == 0) return;
+        await FoldOldestMessagesIntoMemory(ctx, evictCount);
+    }
 
+    public static async Task FoldAllVerbatimTurnsIntoMemory(NPCContext_intf ctx)
+    {
+        int verbatimCount = VerbatimMessageCount(ctx);
+        if (verbatimCount == 0) return;
+        await FoldOldestMessagesIntoMemory(ctx, verbatimCount);
+    }
+
+    public static void DropVerbatimTurnsKeepingFacts(NPCContext_intf ctx)
+    {
+        int verbatimCount = VerbatimMessageCount(ctx);
+        List<ChatHistory.Message> droppedMessages = ctx.History.Messages.GetRange(1, verbatimCount);
+        ctx.History.Messages.RemoveRange(1, verbatimCount);
+        NPCMemoryExtractor.RememberFacts(ctx.RememberedFacts, droppedMessages);
+        NPCMemoryExtractor.RememberKeywords(ctx.FadingKeywords, droppedMessages);
+    }
+
+    public static void ResetToPersona(NPCContext_intf ctx)
+    {
+        ctx.History.Messages.RemoveRange(1, VerbatimMessageCount(ctx));
+        ctx.ConversationSummary = "";
+        ctx.RememberedFacts.Clear();
+        ctx.FadingKeywords.Clear();
+    }
+
+    private static async Task FoldOldestMessagesIntoMemory(NPCContext_intf ctx, int evictCount)
+    {
         List<ChatHistory.Message> evictedMessages = ctx.History.Messages.GetRange(1, evictCount);
         string summary = await SummarizeConversation(ctx.NpcId, ctx.ConversationSummary, evictedMessages);
 

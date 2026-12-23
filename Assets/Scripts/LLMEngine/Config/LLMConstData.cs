@@ -40,4 +40,9 @@ public static class LLMConstData
     public const int _LLM_FADING_KEYWORDS_CAPACITY = 16;
     public const int _LLM_KEYWORDS_PER_FOLD = 4;
     public const int _LLM_KEYWORD_MIN_SCORE = 2;
+
+    public const float _MEMORY_SUMMARIZE_AFTER_HALF_LIVES = 1f;
+    public const float _MEMORY_FADE_AFTER_HALF_LIVES = 2f;
+    public const float _MEMORY_FORGET_AFTER_HALF_LIVES = 4f;
+    public const float _MEMORY_FADED_KEYWORD_FRACTION = 0.5f;
 }

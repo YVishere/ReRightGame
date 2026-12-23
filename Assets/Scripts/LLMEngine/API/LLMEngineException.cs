@@ -12,7 +12,8 @@ public enum LLMFailure
     InferenceFailed,
     EmptyReply,
     ContextOverflow,
-    SummaryFailed
+    SummaryFailed,
+    ConversationInFlight
 }
 
 public sealed class LLMEngineException : Exception

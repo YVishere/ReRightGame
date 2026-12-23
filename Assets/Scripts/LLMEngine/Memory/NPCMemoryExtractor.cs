@@ -70,7 +70,7 @@ internal static class NPCMemoryExtractor
         DropOldest(fadingKeywords, LLMConstData._LLM_FADING_KEYWORDS_CAPACITY);
     }
 
-    private static void DropOldest(List<string> memories, int capacity)
+    internal static void DropOldest(List<string> memories, int capacity)
     {
         if (memories.Count > capacity) memories.RemoveRange(0, memories.Count - capacity);
     }

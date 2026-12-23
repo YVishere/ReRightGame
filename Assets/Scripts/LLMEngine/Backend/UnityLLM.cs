@@ -133,15 +133,17 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         Debug.Log("LLMEngine startup self-test reply: " + resp);
     }
 
-    public void CreateNPCContext(Guid npcId, string systemPrompt)
+    public void CreateNPCContext(Guid npcId, string systemPrompt, NPCMemoryTrait memoryTrait)
     {
         RequireModelLoaded();
         if (npcId == Guid.Empty)
             throw new LLMEngineException(LLMFailure.InvalidRequest, "NPC id is empty.");
         if (string.IsNullOrWhiteSpace(systemPrompt))
             throw new LLMEngineException(LLMFailure.InvalidRequest, "System prompt is blank.", npcId);
+        if (memoryTrait == null)
+            throw new LLMEngineException(LLMFailure.InvalidRequest, "Memory trait is missing.", npcId);
 
-        NPCContext_intf npcContext = BuildNPCContext(npcId, systemPrompt);
+        NPCContext_intf npcContext = BuildNPCContext(npcId, systemPrompt, memoryTrait);
         try
         {
             UnityLLMContextHasher.Instance.HashNPC(npcId, npcContext);
@@ -158,6 +160,11 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         return UnityLLMContextHasher.Instance.containsNPC(npcId);
     }
 
+    public void ApplyMemoryDecay(GameTimestamp now)
+    {
+        UnityLLMContextHasher.Instance.ApplyMemoryDecay(now);
+    }
+
     public void CloseNPCContext(Guid npcId)
     {
         UnityLLMContextHasher hasher = UnityLLMContextHasher.Instance;
@@ -165,7 +172,7 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         hasher.removeNPC(npcId).Close();
     }
 
-    private static NPCContext_intf BuildNPCContext(Guid npcId, string systemPrompt)
+    private static NPCContext_intf BuildNPCContext(Guid npcId, string systemPrompt, NPCMemoryTrait memoryTrait)
     {
         string styledSystemPrompt = NPCHistoryManager.WithReplyStyle(systemPrompt);
         var antiPrompts = new List<string> { "<|eot_id|>", "User:", "Player:" };
@@ -186,25 +193,30 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
             }
         };
 
-        if (!LLMConstData._useKvCache)
-        {
+        var npcContext = new NPCContext(npcId, history, null, null, inferenceParams, styledSystemPrompt, memoryTrait);
 #pragma warning disable CS0162
-            return new NPCContext(npcId, history, null, null, inferenceParams, styledSystemPrompt);
+        if (LLMConstData._useKvCache) AttachKvSession(npcContext);
 #pragma warning restore CS0162
-        }
+        return npcContext;
+    }
 
-#pragma warning disable CS0162
+    internal static void RebuildKvSession(NPCContext_intf ctx)
+    {
+        ctx.Executor.Context.Dispose();
+        AttachKvSession(ctx);
+    }
+
+    private static void AttachKvSession(NPCContext_intf ctx)
+    {
         var outputStreamHeaders = new List<string> { "User:", "Player:", "Assistant:", "Server:", "<|eot_id|>", "<|start_header_id|>" };
-        var npcLlamaContext = model.CreateContext(parameters);
-        var executor = new InteractiveExecutor(npcLlamaContext);
-        var session = new ChatSession(executor, history);
+        var executor = new InteractiveExecutor(model.CreateContext(parameters));
+        var session = new ChatSession(executor, ctx.History);
         session.WithHistoryTransform(new PromptTemplateTransformer(model, withAssistant: true));
         session.WithOutputTransform(new LLamaTransforms.KeywordTextOutputStreamTransform(
             outputStreamHeaders, redundancyLength: LLMConstData._LLM_FILTER_BUFFER_NUM_CHARS
         ));
-
-        return new NPCContext(npcId, history, executor, session, inferenceParams, styledSystemPrompt);
-#pragma warning restore CS0162
+        ctx.Executor = executor;
+        ctx.Session = session;
     }
 
     public async Task<NPCReply> talk2LLMWithContext(NPCRequest request)
@@ -213,9 +225,13 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
             throw new LLMEngineException(LLMFailure.InvalidRequest, "Request is null.");
         RequireModelLoaded();
         NPCContext_intf ctx = UnityLLMContextHasher.Instance.getNPCContext(request.NpcId);
+        if (ctx.ConversationInFlight)
+            throw new LLMEngineException(LLMFailure.ConversationInFlight, "A reply for this NPC is still being generated.", request.NpcId);
 
+        ctx.ConversationInFlight = true;
         try
         {
+            await NPCMemoryDecay.ApplyBeforeConversation(ctx, request.SentAt);
             NPCReply reply;
 #pragma warning disable CS0162
             if (LLMConstData._useKvCache)
@@ -223,7 +239,7 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
             else
                 reply = await talk2LLMStateless(ctx, request);
 #pragma warning restore CS0162
-            ctx.LastAccessed = DateTime.Now;
+            NPCMemoryDecay.MarkConversationHappened(ctx, request.SentAt);
             return reply;
         }
         catch (LLMEngineException)
@@ -233,6 +249,10 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         catch (Exception e)
         {
             throw new LLMEngineException(LLMFailure.InferenceFailed, e.Message, request.NpcId, e);
+        }
+        finally
+        {
+            ctx.ConversationInFlight = false;
         }
     }
 

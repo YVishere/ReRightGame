@@ -13,12 +13,15 @@ internal class NPCContext : NPCContext_intf
     public ChatSession Session { get; set; }
     public InferenceParams InferenceParams { get; set; }
     public string SystemPrompt { get; set; }
-    public DateTime LastAccessed { get; set; }
+    public NPCMemoryTrait MemoryTrait { get; }
+    public GameTimestamp? LastConversationAt { get; set; }
+    public MemoryDecayStage DecayStage { get; set; } = MemoryDecayStage.Fresh;
+    public bool ConversationInFlight { get; set; }
     public string ConversationSummary { get; set; } = "";
     public List<string> RememberedFacts { get; } = new List<string>();
     public List<string> FadingKeywords { get; } = new List<string>();
 
-    public NPCContext(Guid npcId, ChatHistory history, InteractiveExecutor executor, ChatSession session,  InferenceParams inferenceParams, string systemPrompt)
+    public NPCContext(Guid npcId, ChatHistory history, InteractiveExecutor executor, ChatSession session,  InferenceParams inferenceParams, string systemPrompt, NPCMemoryTrait memoryTrait)
     {
         NpcId = npcId;
         History = history;
@@ -26,12 +29,7 @@ internal class NPCContext : NPCContext_intf
         Session = session;
         InferenceParams = inferenceParams;
         SystemPrompt = systemPrompt;
-        LastAccessed = DateTime.Now;
-    }
-
-    public void updateNPC()
-    {
-        LastAccessed = DateTime.Now;
+        MemoryTrait = memoryTrait ?? throw new ArgumentNullException(nameof(memoryTrait));
     }
 
     private void OnDestroy()
@@ -49,6 +47,6 @@ internal class NPCContext : NPCContext_intf
         RememberedFacts.Clear();
         FadingKeywords.Clear();
         Debug.Log("NPCContext closed for NPC ID: " + NpcId);
-        LastAccessed = DateTime.MinValue;
+        LastConversationAt = null;
     }
 }

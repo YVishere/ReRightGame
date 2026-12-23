@@ -4,8 +4,9 @@ public sealed class NPCRequest
 {
     public Guid NpcId { get; }
     public string PlayerMessage { get; }
+    public GameTimestamp SentAt { get; }
 
-    public NPCRequest(Guid npcId, string playerMessage)
+    public NPCRequest(Guid npcId, string playerMessage, GameTimestamp sentAt)
     {
         if (npcId == Guid.Empty)
             throw new LLMEngineException(LLMFailure.InvalidRequest, "NPC id is empty.");
@@ -16,5 +17,6 @@ public sealed class NPCRequest
 
         NpcId = npcId;
         PlayerMessage = playerMessage;
+        SentAt = sentAt;
     }
 }

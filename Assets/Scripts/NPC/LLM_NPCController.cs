@@ -45,7 +45,7 @@ public class LLM_NPCController : MonoBehaviour
         else
         {
             Debug.Log("Sending to LLM ----------- " + userMessage);
-            NPCReply reply = await UnityLLM.Instance.talk2LLMWithContext(new NPCRequest(npcID, userMessage));
+            NPCReply reply = await UnityLLM.Instance.talk2LLMWithContext(new NPCRequest(npcID, userMessage, GameClock.Instance.Now));
             dialog = reply.Text;
         }
         Debug.Log("Got back from LLM --------- " + dialog);

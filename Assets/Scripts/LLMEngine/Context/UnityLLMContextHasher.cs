@@ -49,6 +49,15 @@ public class UnityLLMContextHasher : MonoBehaviour
         return context;
     }
 
+    internal void ApplyMemoryDecay(GameTimestamp now)
+    {
+        foreach (NPCContext_intf context in npcContext.Values)
+        {
+            if (context.ConversationInFlight) continue;
+            NPCMemoryDecay.ApplyDecayThatNeedsNoInference(context, now);
+        }
+    }
+
     private void displayHashedNPCs()
     {
         foreach (KeyValuePair<Guid, NPCContext_intf> kvp in npcContext)

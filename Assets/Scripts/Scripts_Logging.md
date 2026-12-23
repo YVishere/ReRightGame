@@ -98,3 +98,14 @@ This file is used by agentic models to log analysis, observations, and insights 
 **Impact**: Assembly-CSharp no longer depends on `UnityEditor` outside `#if UNITY_EDITOR`; the engine compiles as a separate assembly that game code reaches only through its public API.
 
 **Recommendations**: Compile in Unity and run a Windows x64 build to confirm #14 is closed.
+
+## 2026-12-23 - Claude Code (Opus 5.5) - GameState folder + GameController memory sweep
+
+### Component: GameState/ (NEW), GameController.cs
+**Changes Made**:
+- New `Assets/Scripts/GameState/` assembly with `GameClock.cs` (`GameClock` + `GameTimestamp`), README and logging file.
+- `GameController` subscribes to `GameClock.OnGameMinutePassed` (llama path only) and calls `UnityLLM.Instance.ApplyMemoryDecay(now)`; unsubscribes in `OnDestroy`.
+
+**Impact**: The LLM engine's #7 lifecycle sweep runs once per game minute.
+
+**Recommendations**: A `GameClock` component must be added to the scene; `GameClock.Instance` throws otherwise.

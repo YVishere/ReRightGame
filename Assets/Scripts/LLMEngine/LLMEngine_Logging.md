@@ -13,6 +13,41 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-23 - Claude Code (Opus 5.5) - #6 Memory trait + #7 game-time lifecycle sweep
+
+### Component: API — NPCMemoryTrait (NEW), NPCRequest, LLMEngine_intf, LLMFailure
+**Changes Made**:
+- `NPCMemoryTrait(long halfLifeGameSeconds)` / `FromGameMinutes(int)`; non-positive throws `[InvalidRequest]`.
+- `NPCRequest` takes `GameTimestamp sentAt`.
+- `LLMEngine_intf.CreateNPCContext` takes the trait; new `ApplyMemoryDecay(GameTimestamp now)`.
+- New `LLMFailure.ConversationInFlight`.
+- `LLMEngine.asmdef` references the new `GameState` assembly for `GameTimestamp`.
+
+### Component: Context — NPCContext_intf, NPCContext, UnityLLMContextHasher
+**Observation**: `LastAccessed` was wall-clock `DateTime` and never read.
+
+**Changes Made**:
+- `LastAccessed` and the unused `updateNPC()` replaced by `MemoryTrait`, `GameTimestamp? LastConversationAt` (null until the first reply), `DecayStage`, `ConversationInFlight`.
+- Hasher `ApplyMemoryDecay(now)` sweeps all contexts not mid-reply and applies inference-free stages.
+
+### Component: Memory/NPCMemoryDecay.cs (NEW), NPCHistoryManager.cs, NPCMemoryExtractor.cs
+**Changes Made**:
+- Stages by half-lives idle: Fresh (<1) → Summarized (≥1, all verbatim turns folded into L2) → Faded (≥2, verbatim + summary dropped after L3 extraction, keywords halved oldest-first) → Forgotten (≥4, persona only).
+- `ApplyBeforeConversation` (lazy, may summarise) and `ApplyDecayThatNeedsNoInference` (sweep). Each stage applies once; `MarkConversationHappened` resets to Fresh.
+- KV-cache mode only applies Forgotten (rebuilds executor/session via `UnityLLM.RebuildKvSession`), since cached tokens cannot be rewritten.
+- `NPCHistoryManager`: fold split into `FoldOldestMessagesIntoMemory`, plus `FoldAllVerbatimTurnsIntoMemory`, `DropVerbatimTurnsKeepingFacts`, `ResetToPersona`. `NPCMemoryExtractor.DropOldest` is now internal.
+- Time going backwards throws `[InvalidRequest]`.
+
+### Component: Backend/UnityLLM.cs
+- `talk2LLMWithContext` rejects concurrent requests per NPC (`[ConversationInFlight]`), applies decay before the turn, stamps `LastConversationAt` after success, clears the in-flight flag in `finally`.
+- KV session construction extracted to `AttachKvSession`, reused by `RebuildKvSession`.
+
+**Impact**: NPCs forget on game time at a speed set per NPC; low-memory NPCs lose verbatim detail quickly, high-memory NPCs keep it for longer.
+
+**Recommendations**:
+- Play-test with `memoryHalfLifeGameMinutes = 1` and `gameSecondsPerRealSecond = 60` to watch all four stages in about four real seconds of idling (the `Memory decay` debug logs show each one).
+- Consider salience (important facts resist Faded) and per-NPC capacities as future trait fields.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - #14 build blockers + #15 engine module boundary + CUDA→CPU backend fallback
 
 ### Component: Folder structure + LLMEngine.asmdef
