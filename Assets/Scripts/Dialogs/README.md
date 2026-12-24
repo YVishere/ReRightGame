@@ -14,6 +14,8 @@ The dialog system operates as a centralized conversation manager that coordinate
 - **Technical Details**:
   - `List<string>` based storage for conversation lines
   - Support for prepend, append, and replace operations
+  - `replaceFirst(line)` throws `ArgumentException` on a blank line instead of returning `false`
+  - AI NPCs (llama.cpp path) keep only `Lines[0]`, the NPC line on screen; the full alternating history is kept only on the TCP path, which needs it for `reformatDialog`. The engine owns the real conversation history
   - Empty state validation for conversation flow control
   - First-line access for immediate dialog display
 - **Integration**: Used by both scripted NPCs and AI-generated conversations
@@ -37,8 +39,13 @@ The dialog system operates as a centralized conversation manager that coordinate
 - **Failure Handling**:
   - `waitForDialog(task, onSuccess, onFailure)` reports faulted or cancelled LLM tasks through `onFailure` with the base exception
   - On failure `ShowDialog` calls `Debug.LogException` and `closeDialog()` and stops; it no longer types a stale line or the persona
+  - Exceptions thrown while applying a successful reply go through the same `onFailure` path
   - `closeDialog()` replaces the three duplicated close blocks
   - The input field limit reads `LLMConstData._USER_LLM_INPUT_CHAR_LIM`, the same limit `NPCRequest` enforces
+- **Opening a conversation**:
+  - `ShowDialog(dialog, npcID, onFinish, isAi, userMessage)`: opens the box and, for AI NPCs, asks the LLM first (greet or next turn)
+  - `ResumeDialog(dialog, npcID, onFinish)`: opens the box and re-types the NPC's last line (`Lines[0]`) with no inference, then waits for the player
+  - `rememberAIReply` / `rememberPlayerMessage` decide what the `Dialog` keeps (see Dialog.cs)
 - **Input Handling**:
   - E key / Enter key for dialog progression
   - Return key for AI conversation submission

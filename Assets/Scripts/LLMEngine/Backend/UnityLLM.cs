@@ -165,6 +165,11 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         UnityLLMContextHasher.Instance.ApplyMemoryDecay(now);
     }
 
+    public bool CanResumeConversation(Guid npcId, GameTimestamp now)
+    {
+        return NPCMemoryDecay.CanResume(UnityLLMContextHasher.Instance.getNPCContext(npcId), now);
+    }
+
     public void CloseNPCContext(Guid npcId)
     {
         UnityLLMContextHasher hasher = UnityLLMContextHasher.Instance;

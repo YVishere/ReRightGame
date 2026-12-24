@@ -29,6 +29,11 @@ internal static class NPCMemoryDecay
         return MemoryDecayStage.Fresh;
     }
 
+    internal static bool CanResume(NPCContext_intf ctx, GameTimestamp now)
+    {
+        return ctx.LastConversationAt.HasValue && StageAt(ctx, now) == MemoryDecayStage.Fresh;
+    }
+
     internal static async Task ApplyBeforeConversation(NPCContext_intf ctx, GameTimestamp now)
     {
         MemoryDecayStage stage = StageAt(ctx, now);

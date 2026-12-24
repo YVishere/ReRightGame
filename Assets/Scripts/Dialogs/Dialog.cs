@@ -25,12 +25,10 @@ public class Dialog{
         lines.Insert(0, line);
     }
 
-    public bool replaceFirst(string line){
-        if (line == null || line.Length == 0){
-            return false;
-        }
+    public void replaceFirst(string line){
+        if (string.IsNullOrWhiteSpace(line))
+            throw new System.ArgumentException("Dialog line to display is blank.", nameof(line));
         lines[0] = line;
-        return true;
     }
 
     public int count(){

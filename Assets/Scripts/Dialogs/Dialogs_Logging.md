@@ -11,6 +11,21 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-23 - Claude Code (Opus 5.5) - #4 dialog.Lines cleanup + resume support
+
+### Component: Dialog.cs, DialogManager.cs
+**Observation**: In the llama.cpp path only `Lines[0]` drives the display, yet every reply and player message was appended, so the list grew without bound across conversations. `replaceFirst` silently returned `false` on a blank line.
+
+**Changes Made**:
+- `rememberAIReply` / `rememberPlayerMessage`: append to the history only when `constData._tcp`; the llama path keeps just the line on screen.
+- `replaceFirst` throws on a blank line.
+- `waitForDialog` routes exceptions from the success callback to `onFailure`, so they close the dialog instead of leaving it stuck.
+- Box setup extracted to `openDialogBox`; new `ResumeDialog` re-types `Lines[0]` without inference.
+
+**Impact**: AI dialogs stay at one line; re-opening a recent conversation costs no inference.
+
+**Recommendations**: `isEmpty`, `prepend`, `getFirst` and `count` on `Dialog` currently have no callers.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - LLM failures close the dialog
 
 ### Component: DialogManager.cs

@@ -11,6 +11,20 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-23 - Claude Code (Opus 5.5) - Single LLM_NPCController + #3 greet vs resume
+
+### Component: LLM_NPCController.cs
+**Observation**: The component sat on every NPC; each `Awake` overwrote `Instance`.
+
+**Changes Made**: Private static `instance`; `Instance` throws if none exists; `Awake` throws on a second copy naming both GameObjects; `OnDestroy` clears only its own registration. Stale template comment removed.
+
+**Impact**: The scene must hold exactly one copy (remove it from `npc_1`/`npc_2`, add one to GameController). Until then Play throws on the second NPC, which pinpoints the duplicate.
+
+### Component: NPCController.cs
+**Changes Made**: `Interact` resumes (re-shows the last NPC line, no inference) when `UnityLLM.Instance.CanResumeConversation(npcID, GameClock.Instance.Now)` is true, otherwise greets with `_NPC_CONVERSATION_OPENER`. The close callback became a named `onConversationEnd` action.
+
+**Impact**: Walking away and straight back no longer injects another "Hello" turn; after a half-life the NPC greets you using whatever memory it still has.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - NPC Memory trait and game-clock stamps
 
 ### Component: NPCController.cs, LLM_NPCController.cs

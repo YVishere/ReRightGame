@@ -13,6 +13,13 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-23 - Claude Code (Opus 5.5) - CanResumeConversation
+
+### Component: LLMEngine_intf, UnityLLM, NPCMemoryDecay
+**Changes Made**: `bool CanResumeConversation(Guid npcId, GameTimestamp now)` → `NPCMemoryDecay.CanResume`: true when the NPC has a `LastConversationAt` and is still in the Fresh stage.
+
+**Impact**: The game can decide greet vs resume (#3) from the same half-life that drives forgetting.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - #6 Memory trait + #7 game-time lifecycle sweep
 
 ### Component: API — NPCMemoryTrait (NEW), NPCRequest, LLMEngine_intf, LLMFailure

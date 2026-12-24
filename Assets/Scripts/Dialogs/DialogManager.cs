@@ -76,15 +76,16 @@ public class DialogManager : MonoBehaviour
             onFailure(new TaskCanceledException(asyncFunc));
         }
         else{
-            onSuccess(asyncFunc.Result);
+            try{
+                onSuccess(asyncFunc.Result);
+            }
+            catch (Exception e){
+                onFailure(e);
+            }
         }
     }
 
-    public IEnumerator ShowDialog(Dialog dialog, Guid npcID, Action onFinish = null, bool isAi = false, string userMessage = null){
-
-        //Wait a frame
-        yield return new WaitForEndOfFrame();
-
+    private void openDialogBox(Dialog dialog, Guid npcID, Action onFinish, bool isAi){
         onFinishSpeaking = onFinish;
 
         isAI = isAi;
@@ -98,13 +99,39 @@ public class DialogManager : MonoBehaviour
 
         currentDialog = dialog;
         currentNpcID = npcID;
+    }
+
+    private static void rememberAIReply(Dialog dialog, string reply){
+        if (constData._tcp){
+#pragma warning disable CS0162
+            dialog.append(reply);
+#pragma warning restore CS0162
+        }
+        dialog.replaceFirst(reply);
+    }
+
+    private static void rememberPlayerMessage(Dialog dialog, string playerMessage){
+        if (constData._tcp){
+#pragma warning disable CS0162
+            dialog.append(playerMessage);
+#pragma warning restore CS0162
+        }
+    }
+
+    public IEnumerator ResumeDialog(Dialog dialog, Guid npcID, Action onFinish){
+        yield return new WaitForEndOfFrame();
+        openDialogBox(dialog, npcID, onFinish, true);
+        StartCoroutine(TypeDialog(dialog.Lines[0], true, npcID, onFinish, dialog));
+    }
+
+    public IEnumerator ShowDialog(Dialog dialog, Guid npcID, Action onFinish = null, bool isAi = false, string userMessage = null){
+        yield return new WaitForEndOfFrame();
+        openDialogBox(dialog, npcID, onFinish, isAi);
+
         if (isAi){
             Exception dialogFailure = null;
             yield return StartCoroutine(waitForDialog(LLM_NPCController.Instance.getDialog(dialog.Lines, npcID, userMessage),
-                (result) => {
-                    dialog.append(result);
-                    dialog.replaceFirst(result); //Replace the first line with the AI response in accordance with displaying algorithm
-                },
+                (result) => rememberAIReply(dialog, result),
                 (failure) => dialogFailure = failure));
             if (dialogFailure != null){
                 Debug.LogException(dialogFailure);
@@ -149,7 +176,7 @@ public class DialogManager : MonoBehaviour
                 yield break;
             }
             
-            dialogObj.append(userText); //Stacking user text
+            rememberPlayerMessage(dialogObj, userText);
             yield return StartCoroutine(ShowDialog(dialogObj, npcID, onFinish, isAi, userText));
         }
     }

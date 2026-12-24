@@ -44,10 +44,12 @@ public interface LLMEngine_intf
     bool containsNPC(Guid npcId);
     Task<NPCReply> talk2LLMWithContext(NPCRequest request);
     void ApplyMemoryDecay(GameTimestamp now);
+    bool CanResumeConversation(Guid npcId, GameTimestamp now);
     void CloseNPCContext(Guid npcId);
 }
 ```
 - Accessed through `UnityLLM.Instance`. The getter throws `[EngineNotInScene]` if no `UnityLLM` component has woken up.
+- `CanResumeConversation` is true only if the NPC has had a successful conversation and is still in the Fresh stage (less than one half-life idle). The game uses it to re-show the last line instead of greeting; it throws `[ContextNotFound]` for an unknown NPC and `[InvalidRequest]` if `now` is earlier than the last conversation.
 - New capabilities (streaming, NPC actions) are meant to arrive as additional interfaces implemented by `UnityLLM`, so existing callers never change.
 
 ### NPCRequest
@@ -154,7 +156,7 @@ Runs on domain reload. Disables every `LLamaSharp.Backend.Cpu` DLL as a Unity pl
 ## Request Flow
 
 1. `NPCController.Start()` calls `UnityLLM.Instance.CreateNPCContext(npcID, persona, NPCMemoryTrait.FromGameMinutes(memoryHalfLifeGameMinutes))`.
-2. The player interacts; `DialogManager.ShowDialog` calls `LLM_NPCController.getDialog(..., userMessage)` with `constData._NPC_CONVERSATION_OPENER` for the first turn and the typed text afterwards.
+2. The player interacts. If `CanResumeConversation` is true, `DialogManager.ResumeDialog` re-shows the last line with no inference. Otherwise `DialogManager.ShowDialog` calls `LLM_NPCController.getDialog(..., userMessage)` with `constData._NPC_CONVERSATION_OPENER` for the first turn and the typed text afterwards.
 3. `getDialog` builds `new NPCRequest(npcID, userMessage, GameClock.Instance.Now)` and awaits `UnityLLM.Instance.talk2LLMWithContext(request)`, which first applies any memory decay due since the last conversation.
 4. On success the reply text is typed out. On any exception `DialogManager` logs it with `Debug.LogException` and closes the dialog.
 5. `NPCController.OnDestroy()` calls `UnityLLM.Instance.CloseNPCContext(npcID)`.

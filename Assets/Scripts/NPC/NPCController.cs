@@ -70,13 +70,26 @@ public class NPCController : MonoBehaviour, Interactable_intf
         state = NPCState.Speaking;
         charMove.lookTowards(initiator.position);
 
-        StartCoroutine(DialogManager.Instance.ShowDialog(dialog, npcID, () =>
+        Action onConversationEnd = () =>
         {
             idleTimer = 0f;
-            state = oldState; //return to whatever the npc was doing before
+            state = oldState;
             OnNPCInteractEnd?.Invoke();
             charMove.restoreOldLookTowards();
-        }, isAI, constData._NPC_CONVERSATION_OPENER));
+        };
+
+        if (canResumeLLMConversation())
+            StartCoroutine(DialogManager.Instance.ResumeDialog(dialog, npcID, onConversationEnd));
+        else
+            StartCoroutine(DialogManager.Instance.ShowDialog(dialog, npcID, onConversationEnd, isAI, constData._NPC_CONVERSATION_OPENER));
+    }
+
+    private bool canResumeLLMConversation()
+    {
+        if (!isAI || constData._tcp) return false;
+#pragma warning disable CS0162
+        return UnityLLM.Instance.CanResumeConversation(npcID, GameClock.Instance.Now);
+#pragma warning restore CS0162
     }
 
     private void dialogBecomesContext()

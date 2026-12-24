@@ -24,7 +24,10 @@ The NPC system implements a modular character architecture where NPCs can operat
   - Automatic AI detection via Unity tags (`NPC_AI`)
   - `npcPersonality` field captures personality string from `LLM_NPCController.generatePersonality()`
   - **llama.cpp path** (`_tcp = false`): calls `UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality)` on `Start()` and `UnityLLM.Instance.CloseNPCContext(npcID)` on `OnDestroy()`; engine failures throw `LLMEngineException` instead of being skipped
-  - `Interact()` opens AI conversations with `constData._NPC_CONVERSATION_OPENER` as the first player line
+  - `Interact()` asks `UnityLLM.Instance.CanResumeConversation(npcID, GameClock.Instance.Now)`:
+    - **Resume** (talked within one memory half-life): `DialogManager.ResumeDialog` re-shows the NPC's last line, no model call, no extra "Hello" in history
+    - **Greet** (never talked, or memory has decayed to Summarized/Faded/Forgotten): `DialogManager.ShowDialog` sends `constData._NPC_CONVERSATION_OPENER`; the greeting reflects whatever memory the NPC still has
+    - TCP path always greets
   - `memoryHalfLifeGameMinutes` (inspector, starts at `constData._NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES` = 120): the NPC's Memory trait, passed as `NPCMemoryTrait.FromGameMinutes(...)`; low values forget faster
   - **TCP path** (`_tcp = true`): async TCP connection establishment via `ServerSocketC`; connection stored in `Hasher` by GUID
   - Dynamic dialog generation through `LLM_NPCController`
@@ -36,7 +39,11 @@ The NPC system implements a modular character architecture where NPCs can operat
 
 ### LLM_NPCController.cs
 **AI integration controller** managing LLM communication and response generation.
-- **Purpose**: Singleton service coordinating AI personality and conversation generation
+- **Purpose**: Singleton service coordinating AI personality and conversation generation. It holds no per-NPC state; every call carries the `npcID`
+- **Scene setup**: exactly **one** in the scene, on a shared object (for example GameController), not on each NPC
+  - `Instance` throws `InvalidOperationException` if none has woken up
+  - `Awake` throws if a second copy wakes up, naming both GameObjects
+  - `OnDestroy` clears the singleton only if it is this copy
 - **Technical Details**:
   - Dispatches on `constData._tcp` to select inference path
   - Async communication with correct backend
