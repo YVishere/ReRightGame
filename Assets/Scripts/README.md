@@ -21,7 +21,7 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 **Game-side compile-time constants.** Every LLM engine constant now lives in `LLMEngine/Config/LLMConstData.cs`.
 - `_tcp` (`const bool`, default `false`): `false` = llama.cpp in-process via the `LLMEngine` assembly; `true` = legacy Python TCP server
 - `_NPC_PROFILE_PROMPT_FORMAT` (`const string`, `"Your name is {0}. {1}"`): how `NPCProfile.BuildSystemPrompt()` joins the NPC's name and persona
-- `_NPC_CONVERSATION_OPENER` (`const string`, `"Hello"`): the first player line sent when an AI conversation starts (replaces the old hidden "Hello" substitution inside the engine)
+- `_NPC_CONVERSATION_OPENER` (`const string`, `"Hello"`): first player line sent on the TCP path only. The llama.cpp path lets the NPC open the conversation itself (`openConversationWithContext`)
 - Because `_tcp` is `const`, the compiler dead-code-eliminates the inactive branch — zero runtime overhead
 - **Rename note**: Previously named `USING_TCP`; renamed to `_tcp` for consistency
 

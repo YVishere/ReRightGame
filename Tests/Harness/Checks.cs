@@ -89,6 +89,13 @@ namespace ReRightTests.Harness
                 misses.Add($"{why}: \"{forbidden}\" should not appear in: {reply}");
         }
 
+        internal void DoesNotCopy(string reply, IEnumerable<string> earlierLines, string why)
+        {
+            int copiedRun = NPCCopyGuard.LongestSharedRun(reply, earlierLines);
+            if (copiedRun >= LLMConstData._LLM_COPY_MAX_SHARED_WORDS)
+                misses.Add($"{why}: copied {copiedRun} words in a row from an earlier line in: {reply}");
+        }
+
         internal void DoesNotMatch(string reply, string pattern, string why)
         {
             if (Regex.IsMatch(reply, pattern, RegexOptions.IgnoreCase))

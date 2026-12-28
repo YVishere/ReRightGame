@@ -36,15 +36,63 @@ internal static class NPCMemoryDecay
 
     internal static async Task ApplyBeforeConversation(NPCContext_intf ctx, GameTimestamp now)
     {
-        MemoryDecayStage stage = StageAt(ctx, now);
-        bool verbatimTurnsAreDueForSummary = stage == MemoryDecayStage.Summarized && ctx.DecayStage < MemoryDecayStage.Summarized;
-        if (verbatimTurnsAreDueForSummary && CanRewriteHistory)
+        await FinishMemoryWork(ctx);
+        if (SummaryIsDue(ctx, StageAt(ctx, now)))
         {
-            await NPCHistoryManager.FoldAllVerbatimTurnsIntoMemory(ctx);
-            MarkStage(ctx, MemoryDecayStage.Summarized);
+            await SummarizeVerbatimTurns(ctx);
             return;
         }
         ApplyDecayThatNeedsNoInference(ctx, now);
+    }
+
+    internal static void ApplySweep(NPCContext_intf ctx, GameTimestamp now)
+    {
+        if (ctx.ConversationInFlight) return;
+        if (ctx.MemoryWork != null)
+        {
+            if (!ctx.MemoryWork.IsCompleted || ctx.MemoryWork.IsFaulted) return;
+            ctx.MemoryWork = null;
+        }
+
+        if (SummaryIsDue(ctx, StageAt(ctx, now)))
+        {
+            ctx.MemoryWork = SummarizeInBackground(ctx);
+            return;
+        }
+        ApplyDecayThatNeedsNoInference(ctx, now);
+    }
+
+    private static bool SummaryIsDue(NPCContext_intf ctx, MemoryDecayStage stage)
+    {
+        return CanRewriteHistory && stage == MemoryDecayStage.Summarized && ctx.DecayStage < MemoryDecayStage.Summarized;
+    }
+
+    private static async Task FinishMemoryWork(NPCContext_intf ctx)
+    {
+        Task work = ctx.MemoryWork;
+        if (work == null) return;
+        ctx.MemoryWork = null;
+        await work;
+    }
+
+    private static async Task SummarizeInBackground(NPCContext_intf ctx)
+    {
+        try
+        {
+            await SummarizeVerbatimTurns(ctx);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            throw;
+        }
+    }
+
+    private static async Task SummarizeVerbatimTurns(NPCContext_intf ctx)
+    {
+        await NPCHistoryManager.FoldAllVerbatimTurnsIntoMemory(ctx);
+        if (ctx.History == null) return;
+        MarkStage(ctx, MemoryDecayStage.Summarized);
     }
 
     internal static void ApplyDecayThatNeedsNoInference(NPCContext_intf ctx, GameTimestamp now)
@@ -83,9 +131,18 @@ internal static class NPCMemoryDecay
     private static void MarkStage(NPCContext_intf ctx, MemoryDecayStage stage)
     {
         ctx.DecayStage = stage;
+        ctx.PendingOpening = null;
         if (LLMConstData._llmDebug)
         {
-            Debug.Log($"Memory decay {ctx.NpcId}: {stage} | last conversation: {ctx.LastConversationAt} | half-life: {ctx.MemoryTrait.HalfLifeGameSeconds}s | facts: {ctx.RememberedFacts.Count} | keywords: {ctx.FadingKeywords.Count} | summary: {ctx.ConversationSummary.Length} chars");
+            Debug.Log($"Memory decay {ctx.NpcName} ({ctx.NpcId}): {stage} | last conversation: {ctx.LastConversationAt} | half-life: {ctx.MemoryTrait.HalfLifeGameSeconds}s\n" +
+                      $"facts: {DescribeList(ctx.RememberedFacts)}\n" +
+                      $"keywords: {DescribeList(ctx.FadingKeywords)}\n" +
+                      $"summary: {(string.IsNullOrEmpty(ctx.ConversationSummary) ? "(none)" : ctx.ConversationSummary)}");
         }
+    }
+
+    private static string DescribeList(System.Collections.Generic.List<string> items)
+    {
+        return items.Count == 0 ? "(none)" : string.Join("; ", items);
     }
 }

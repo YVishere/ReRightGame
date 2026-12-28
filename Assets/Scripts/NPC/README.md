@@ -24,10 +24,14 @@ The NPC system implements a modular character architecture where NPCs can operat
   - Automatic AI detection via Unity tags (`NPC_AI`)
   - `profile` (inspector, `NPCProfile` asset): required for AI NPCs; `Start()` throws `InvalidOperationException` naming the GameObject if it is empty. Exposed read-only as `Profile` for later systems (zones, spawning)
   - `npcPersonality` field captures the system prompt from `LLM_NPCController.generatePersonality(profile)`
-  - **llama.cpp path** (`_tcp = false`): calls `UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes))` on `Start()` and `UnityLLM.Instance.CloseNPCContext(npcID)` on `OnDestroy()`; engine failures throw `LLMEngineException` instead of being skipped
-  - `Interact()` asks `UnityLLM.Instance.CanResumeConversation(npcID, GameClock.Instance.Now)`:
-    - **Resume** (talked within one memory half-life): `DialogManager.ResumeDialog` re-shows the NPC's last line, no model call, no extra "Hello" in history
-    - **Greet** (never talked, or memory has decayed to Summarized/Faded/Forgotten): `DialogManager.ShowDialog` sends `constData._NPC_CONVERSATION_OPENER`; the greeting reflects whatever memory the NPC still has
+  - **llama.cpp path** (`_tcp = false`): calls `UnityLLM.Instance.CreateNPCContext(npcID, profile.DisplayName, npcPersonality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes))` on `Start()` and `UnityLLM.Instance.CloseNPCContext(npcID)` on `OnDestroy()`; engine failures throw `LLMEngineException` instead of being skipped
+  - `Interact()` on an AI NPC starts `DialogManager.OpenAIDialog`, which asks `LLM_NPCController.getOpeningLine` → `UnityLLM.Instance.openConversationWithContext(new NPCOpeningRequest(npcID, GameClock.Instance.Now))`. The NPC speaks first from a stage direction (no fake player "Hello"):
+    - never talked → introduces itself
+    - back within one half-life → the NPC's last line is shown again, no model call
+    - a generated opening the player has not answered is shown again unchanged, no model call
+    - back after one half-life → greets from the admin model's summary; later stages greet vaguely or as a stranger
+    - the opening line does not reset the memory timer; only a player message does
+  - On the TCP path `getOpeningLine` still sends `constData._NPC_CONVERSATION_OPENER` through `getDialog`
     - TCP path always greets
   - **TCP path** (`_tcp = true`): async TCP connection establishment via `ServerSocketC`; connection stored in `Hasher` by GUID
   - Dynamic dialog generation through `LLM_NPCController`
@@ -94,7 +98,7 @@ The NPC system implements a modular character architecture where NPCs can operat
 2. **AI Detection**: Tag-based AI capability detection (`NPC_AI`)
 3. **Personality Generation**: `LLM_NPCController.generatePersonality(profile)` builds the system prompt from the `NPCProfile`; stored in `npcPersonality`
 4. **Context Registration**:
-   - `_tcp = false`: `UnityLLM.CreateNPCContext(npcID, npcPersonality, memory trait from the profile)` → `UnityLLMContextHasher.HashNPC()`
+   - `_tcp = false`: `UnityLLM.CreateNPCContext(npcID, profile.DisplayName, npcPersonality, memory trait from the profile)` → `UnityLLMContextHasher.HashNPC()`
    - `_tcp = true`: async TCP connection → `Hasher.HashNPC()`
 5. **Conversation Management**: Context-aware dialog generation via `LLM_NPCController.getDialog()`
 6. **Cleanup**:

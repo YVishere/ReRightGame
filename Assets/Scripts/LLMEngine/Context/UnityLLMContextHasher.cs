@@ -53,8 +53,7 @@ public class UnityLLMContextHasher : MonoBehaviour
     {
         foreach (NPCContext_intf context in npcContext.Values)
         {
-            if (context.ConversationInFlight) continue;
-            NPCMemoryDecay.ApplyDecayThatNeedsNoInference(context, now);
+            NPCMemoryDecay.ApplySweep(context, now);
         }
     }
 

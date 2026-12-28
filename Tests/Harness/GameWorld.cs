@@ -18,13 +18,14 @@ namespace ReRightTests.Harness
             Application.UseAssetsFolder(RepositoryPaths.AssetsFolder);
         }
 
-        internal static void StartRealEngine()
+        internal static void StartRealEngine(LLMAdminModelSettings adminSettings)
         {
             if (engineStarted) return;
             PointUnityAtRepository();
 
-            LLamaNativeBackendLoader.PreloadBackendDlls();
+            NativeBackendKind backend = LLamaNativeBackendLoader.PreloadBackendDlls();
             NativeLogConfig.llama_log_set((level, message) => EngineLog.Write("native " + level, message.TrimEnd()));
+            LLMAdmin.Load(adminSettings, backend);
 
             new UnityLLMContextHasher().Awake();
             var engine = new UnityLLM();

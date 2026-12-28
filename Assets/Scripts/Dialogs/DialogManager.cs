@@ -118,9 +118,19 @@ public class DialogManager : MonoBehaviour
         }
     }
 
-    public IEnumerator ResumeDialog(Dialog dialog, Guid npcID, Action onFinish){
+    public IEnumerator OpenAIDialog(Dialog dialog, Guid npcID, Action onFinish){
         yield return new WaitForEndOfFrame();
         openDialogBox(dialog, npcID, onFinish, true);
+
+        Exception openingFailure = null;
+        yield return StartCoroutine(waitForDialog(LLM_NPCController.Instance.getOpeningLine(dialog.Lines, npcID),
+            (result) => rememberAIReply(dialog, result),
+            (failure) => openingFailure = failure));
+        if (openingFailure != null){
+            Debug.LogException(openingFailure);
+            closeDialog();
+            yield break;
+        }
         StartCoroutine(TypeDialog(dialog.Lines[0], true, npcID, onFinish, dialog));
     }
 

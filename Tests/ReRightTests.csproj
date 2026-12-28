@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -24,13 +24,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="LLamaSharp"><HintPath>$(PackagesFolder)\LLamaSharp.0.27.0\lib\netstandard2.0\LLamaSharp.dll</HintPath></Reference>
+    <Reference Include="LLamaSharp"><HintPath>$(PackagesFolder)\LLamaSharp.1.1.2\lib\netstandard2.0\LLamaSharp.dll</HintPath></Reference>
     <Reference Include="CommunityToolkit.HighPerformance"><HintPath>$(PackagesFolder)\CommunityToolkit.HighPerformance.8.4.2\lib\netstandard2.1\CommunityToolkit.HighPerformance.dll</HintPath></Reference>
-    <Reference Include="Microsoft.Bcl.AsyncInterfaces"><HintPath>$(PackagesFolder)\Microsoft.Bcl.AsyncInterfaces.10.0.5\lib\netstandard2.1\Microsoft.Bcl.AsyncInterfaces.dll</HintPath></Reference>
-    <Reference Include="Microsoft.Extensions.AI.Abstractions"><HintPath>$(PackagesFolder)\Microsoft.Extensions.AI.Abstractions.10.4.1\lib\netstandard2.0\Microsoft.Extensions.AI.Abstractions.dll</HintPath></Reference>
-    <Reference Include="Microsoft.Extensions.Logging.Abstractions"><HintPath>$(PackagesFolder)\Microsoft.Extensions.Logging.Abstractions.10.0.5\lib\netstandard2.0\Microsoft.Extensions.Logging.Abstractions.dll</HintPath></Reference>
-    <Reference Include="System.Linq.Async"><HintPath>$(PackagesFolder)\System.Linq.Async.7.0.0\lib\netstandard2.1\System.Linq.Async.dll</HintPath></Reference>
-    <Reference Include="System.Numerics.Tensors"><HintPath>$(PackagesFolder)\System.Numerics.Tensors.10.0.5\lib\netstandard2.0\System.Numerics.Tensors.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Bcl.AsyncInterfaces"><HintPath>$(PackagesFolder)\Microsoft.Bcl.AsyncInterfaces.11.0.1\lib\netstandard2.1\Microsoft.Bcl.AsyncInterfaces.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Extensions.AI.Abstractions"><HintPath>$(PackagesFolder)\Microsoft.Extensions.AI.Abstractions.11.1.0\lib\netstandard2.0\Microsoft.Extensions.AI.Abstractions.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Extensions.Logging.Abstractions"><HintPath>$(PackagesFolder)\Microsoft.Extensions.Logging.Abstractions.11.0.1\lib\netstandard2.0\Microsoft.Extensions.Logging.Abstractions.dll</HintPath></Reference>
+    <Reference Include="System.Linq.Async"><HintPath>$(PackagesFolder)\System.Linq.Async.7.0.1\lib\netstandard2.1\System.Linq.Async.dll</HintPath></Reference>
+    <Reference Include="System.Numerics.Tensors"><HintPath>$(PackagesFolder)\System.Numerics.Tensors.11.0.1\lib\netstandard2.0\System.Numerics.Tensors.dll</HintPath></Reference>
   </ItemGroup>
 
 </Project>

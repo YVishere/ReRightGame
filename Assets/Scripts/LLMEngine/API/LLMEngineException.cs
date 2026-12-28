@@ -13,7 +13,8 @@ public enum LLMFailure
     EmptyReply,
     ContextOverflow,
     SummaryFailed,
-    ConversationInFlight
+    ConversationInFlight,
+    InvalidMemoryState
 }
 
 public sealed class LLMEngineException : Exception

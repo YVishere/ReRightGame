@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using LLama;
@@ -67,6 +68,7 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         }
 
         LogActiveDevice();
+        if (!LLMAdmin.IsLoaded) LLMAdmin.Load(LLMAdminModelSettings.FromConstData(), activeBackend);
     }
 
     private static ModelParams BuildModelParams(string modelPath, int gpuLayerCount)
@@ -133,17 +135,19 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         Debug.Log("LLMEngine startup self-test reply: " + resp);
     }
 
-    public void CreateNPCContext(Guid npcId, string systemPrompt, NPCMemoryTrait memoryTrait)
+    public void CreateNPCContext(Guid npcId, string npcName, string systemPrompt, NPCMemoryTrait memoryTrait)
     {
         RequireModelLoaded();
         if (npcId == Guid.Empty)
             throw new LLMEngineException(LLMFailure.InvalidRequest, "NPC id is empty.");
+        if (string.IsNullOrWhiteSpace(npcName))
+            throw new LLMEngineException(LLMFailure.InvalidRequest, "NPC name is blank.", npcId);
         if (string.IsNullOrWhiteSpace(systemPrompt))
             throw new LLMEngineException(LLMFailure.InvalidRequest, "System prompt is blank.", npcId);
         if (memoryTrait == null)
             throw new LLMEngineException(LLMFailure.InvalidRequest, "Memory trait is missing.", npcId);
 
-        NPCContext_intf npcContext = BuildNPCContext(npcId, systemPrompt, memoryTrait);
+        NPCContext_intf npcContext = BuildNPCContext(npcId, npcName, systemPrompt, memoryTrait);
         try
         {
             UnityLLMContextHasher.Instance.HashNPC(npcId, npcContext);
@@ -177,7 +181,7 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         hasher.removeNPC(npcId).Close();
     }
 
-    private static NPCContext_intf BuildNPCContext(Guid npcId, string systemPrompt, NPCMemoryTrait memoryTrait)
+    private static NPCContext_intf BuildNPCContext(Guid npcId, string npcName, string systemPrompt, NPCMemoryTrait memoryTrait)
     {
         string styledSystemPrompt = NPCHistoryManager.WithReplyStyle(systemPrompt);
         var antiPrompts = new List<string> { "<|eot_id|>", "User:", "Player:" };
@@ -198,7 +202,7 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
             }
         };
 
-        var npcContext = new NPCContext(npcId, history, null, null, inferenceParams, styledSystemPrompt, memoryTrait);
+        var npcContext = new NPCContext(npcId, npcName, history, null, null, inferenceParams, styledSystemPrompt, memoryTrait);
 #pragma warning disable CS0162
         if (LLMConstData._useKvCache) AttachKvSession(npcContext);
 #pragma warning restore CS0162
@@ -222,6 +226,70 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         ));
         ctx.Executor = executor;
         ctx.Session = session;
+    }
+
+    public async Task<NPCOpening> openConversationWithContext(NPCOpeningRequest request)
+    {
+        if (request == null)
+            throw new LLMEngineException(LLMFailure.InvalidRequest, "Opening request is null.");
+        RequireModelLoaded();
+        NPCContext_intf ctx = UnityLLMContextHasher.Instance.getNPCContext(request.NpcId);
+        if (ctx.ConversationInFlight)
+            throw new LLMEngineException(LLMFailure.ConversationInFlight, "A reply for this NPC is still being generated.", request.NpcId);
+
+        ctx.ConversationInFlight = true;
+        try
+        {
+            await NPCMemoryDecay.ApplyBeforeConversation(ctx, request.At);
+            if (ctx.PendingOpening != null)
+            {
+                LogOpening(ctx, ctx.PendingOpening, true);
+                return new NPCOpening(ctx.PendingOpening.Kind, ctx.PendingOpening.Line, true);
+            }
+
+            NPCOpeningKind kind = NPCOpeningDirector.ChooseKind(ctx);
+            if (kind == NPCOpeningKind.PickUpWhereLeftOff)
+            {
+                NPCReply lastLine = NPCOpeningDirector.LastLineShownAgain(ctx);
+                LogLastLineShownAgain(ctx, lastLine);
+                return new NPCOpening(kind, lastLine, true);
+            }
+
+            string stageDirection = NPCOpeningDirector.BuildStageDirection(ctx, kind, request.At);
+            var uncommitted = new List<ChatHistory.Message> { new ChatHistory.Message(AuthorRole.System, stageDirection) };
+            NPCReply line = await GenerateReplyAvoidingCopies(ctx, uncommitted);
+
+            ctx.PendingOpening = new NPCPendingOpening(kind, stageDirection, line);
+            LogOpening(ctx, ctx.PendingOpening, false);
+            return new NPCOpening(kind, line, false);
+        }
+        catch (LLMEngineException)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            throw new LLMEngineException(LLMFailure.InferenceFailed, e.Message, request.NpcId, e);
+        }
+        finally
+        {
+            ctx.ConversationInFlight = false;
+        }
+    }
+
+    private static void LogLastLineShownAgain(NPCContext_intf ctx, NPCReply lastLine)
+    {
+        if (LLMConstData._llmDebug)
+            Debug.Log($"Opening {ctx.NpcName} ({ctx.NpcId}): {NPCOpeningKind.PickUpWhereLeftOff} (last line shown again, no inference)\nline: {lastLine.Text}");
+    }
+
+    private static void LogOpening(NPCContext_intf ctx, NPCPendingOpening opening, bool repeated)
+    {
+        if (LLMConstData._llmDebug)
+        {
+            string how = repeated ? "repeated, no inference" : "generated";
+            Debug.Log($"Opening {ctx.NpcName} ({ctx.NpcId}): {opening.Kind} ({how})\n{opening.StageDirection}\nline: {opening.Line.Text}");
+        }
     }
 
     public async Task<NPCReply> talk2LLMWithContext(NPCRequest request)
@@ -263,24 +331,11 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
 
     private static async Task<NPCReply> talk2LLMStateless(NPCContext_intf ctx, NPCRequest request)
     {
-        sharedStateless ??= new StatelessExecutor(model, parameters);
+        NPCOpeningDirector.CommitPendingOpening(ctx);
         NPCHistoryManager.Append(ctx, AuthorRole.User, request.PlayerMessage);
         try
         {
-            string prompt = await NPCHistoryManager.BuildPrompt(ctx);
-            var rawReply = new StringBuilder();
-            int generatedTokenCount = 0;
-            await foreach (string text in sharedStateless.InferAsync(prompt, ctx.InferenceParams))
-            {
-                rawReply.Append(text);
-                generatedTokenCount++;
-            }
-
-            bool replyWasCutByTokenLimit = generatedTokenCount >= ctx.InferenceParams.MaxTokens;
-            string replyText = NPCHistoryManager.CleanOutput(rawReply.ToString());
-            if (replyWasCutByTokenLimit) replyText = NPCHistoryManager.TrimToLastCompleteSentence(replyText);
-
-            var reply = new NPCReply(ctx.NpcId, replyText, replyWasCutByTokenLimit, generatedTokenCount);
+            NPCReply reply = await GenerateReplyAvoidingCopies(ctx, new List<ChatHistory.Message>());
             NPCHistoryManager.Append(ctx, AuthorRole.Assistant, reply.Text);
             return reply;
         }
@@ -291,18 +346,63 @@ public class UnityLLM : MonoBehaviour, LLMEngine_intf
         }
     }
 
-    private static async Task<NPCReply> talk2LLMWithKvCache(NPCContext_intf ctx, NPCRequest request)
+    private static async Task<NPCReply> GenerateReplyAvoidingCopies(NPCContext_intf ctx, List<ChatHistory.Message> uncommitted)
     {
+        List<string> linesNotToCopy = NPCHistoryManager.LinesTheReplyMustNotCopy(ctx).ToList();
+        string prompt = await NPCHistoryManager.BuildPrompt(ctx, uncommitted);
+        NPCReply reply = await GenerateReply(ctx, prompt, NPCSampling.TemperatureOf(ctx.InferenceParams, ctx.NpcId));
+        int copiedRun = NPCCopyGuard.LongestSharedRun(reply.Text, linesNotToCopy);
+        if (copiedRun < LLMConstData._LLM_COPY_MAX_SHARED_WORDS) return reply;
+
+        Debug.LogWarning($"LLMEngine: {ctx.NpcName} copied {copiedRun} words in a row from an earlier line or its notes; generating once more with a new seed, temperature {LLMConstData._NPC_LLM_COPY_RETRY_TEMPERATURE} and a direction to use new words. Copied reply: {reply.Text}");
+        var uncommittedWithCorrection = new List<ChatHistory.Message>(uncommitted)
+        {
+            new ChatHistory.Message(AuthorRole.System, NPCOpeningDirector.SayItInNewWordsDirection)
+        };
+        string retryPrompt = await NPCHistoryManager.BuildPrompt(ctx, uncommittedWithCorrection);
+        NPCReply retry = await GenerateReply(ctx, retryPrompt, LLMConstData._NPC_LLM_COPY_RETRY_TEMPERATURE);
+        int retryCopiedRun = NPCCopyGuard.LongestSharedRun(retry.Text, linesNotToCopy);
+        if (retryCopiedRun >= LLMConstData._LLM_COPY_MAX_SHARED_WORDS)
+            Debug.LogWarning($"LLMEngine: {ctx.NpcName} copied {retryCopiedRun} words in a row again; keeping the second reply as the model wrote it: {retry.Text}");
+        return retry;
+    }
+
+    private static async Task<NPCReply> GenerateReply(NPCContext_intf ctx, string prompt, float temperature)
+    {
+        sharedStateless ??= new StatelessExecutor(model, parameters);
         var rawReply = new StringBuilder();
         int generatedTokenCount = 0;
-        await foreach (string text in ctx.Session.ChatAsync(new ChatHistory.Message(AuthorRole.User, request.PlayerMessage), ctx.InferenceParams))
+        InferenceParams thisGeneration = NPCSampling.FreshFor(ctx.InferenceParams, temperature, ctx.NpcId);
+        await foreach (string text in sharedStateless.InferAsync(prompt, thisGeneration))
         {
             rawReply.Append(text);
             generatedTokenCount++;
         }
 
         bool replyWasCutByTokenLimit = generatedTokenCount >= ctx.InferenceParams.MaxTokens;
-        string replyText = rawReply.ToString().Trim();
+        string replyText = NPCHistoryManager.CleanOutput(rawReply.ToString());
+        if (replyWasCutByTokenLimit) replyText = NPCHistoryManager.TrimToLastCompleteSentence(replyText);
+        return new NPCReply(ctx.NpcId, replyText, replyWasCutByTokenLimit, generatedTokenCount);
+    }
+
+    private static async Task<NPCReply> talk2LLMWithKvCache(NPCContext_intf ctx, NPCRequest request)
+    {
+        if (ctx.PendingOpening != null)
+        {
+            Debug.LogWarning($"LLMEngine: the KV-cache route cannot insert {ctx.NpcName}'s opening line into its cached session, so the model will not see it: {ctx.PendingOpening.Line.Text}");
+            ctx.PendingOpening = null;
+        }
+        var rawReply = new StringBuilder();
+        int generatedTokenCount = 0;
+        InferenceParams thisGeneration = NPCSampling.FreshFor(ctx.InferenceParams, NPCSampling.TemperatureOf(ctx.InferenceParams, ctx.NpcId), ctx.NpcId);
+        await foreach (string text in ctx.Session.ChatAsync(new ChatHistory.Message(AuthorRole.User, request.PlayerMessage), thisGeneration))
+        {
+            rawReply.Append(text);
+            generatedTokenCount++;
+        }
+
+        bool replyWasCutByTokenLimit = generatedTokenCount >= ctx.InferenceParams.MaxTokens;
+        string replyText = NPCHistoryManager.WithoutWrappingQuotes(rawReply.ToString().Trim());
         if (replyWasCutByTokenLimit) replyText = NPCHistoryManager.TrimToLastCompleteSentence(replyText);
         return new NPCReply(ctx.NpcId, replyText, replyWasCutByTokenLimit, generatedTokenCount);
     }

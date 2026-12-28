@@ -44,7 +44,7 @@ The dialog system operates as a centralized conversation manager that coordinate
   - The input field limit reads `LLMConstData._USER_LLM_INPUT_CHAR_LIM`, the same limit `NPCRequest` enforces
 - **Opening a conversation**:
   - `ShowDialog(dialog, npcID, onFinish, isAi, userMessage)`: opens the box and, for AI NPCs, asks the LLM first (greet or next turn)
-  - `ResumeDialog(dialog, npcID, onFinish)`: opens the box and re-types the NPC's last line (`Lines[0]`) with no inference, then waits for the player
+  - `OpenAIDialog(dialog, npcID, onFinish)`: opens the box, asks `LLM_NPCController.getOpeningLine` for the NPC's opening line (first meeting, its last line again within one memory half-life, or a greeting shaped by what it still remembers; the engine repeats the same line without inference if the player left without answering), then types it and waits for the player. On failure it logs and closes the box
   - `rememberAIReply` / `rememberPlayerMessage` decide what the `Dialog` keeps (see Dialog.cs)
 - **Input Handling**:
   - E key / Enter key for dialog progression

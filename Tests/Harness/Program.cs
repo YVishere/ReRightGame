@@ -17,7 +17,19 @@ namespace ReRightTests.Harness
             internal bool RunLlm;
             internal int Runs = 3;
             internal string Filter;
+            internal LLMAdminModelSettings AdminSettings = LLMAdminModelSettings.FromConstData();
+            internal string AdminModelName;
+            internal LLMModelPlacement? AdminPlacement;
         }
+
+        private static readonly Dictionary<string, (string path, string prefill, LLMAdminPromptFormat format)> adminModels = new Dictionary<string, (string, string, LLMAdminPromptFormat)>
+        {
+            ["llama-1b"] = (LLMConstData._LLM_LLAMA_3_2_1B_PATH, LLMConstData._LLM_NO_PREFILL, LLMAdminPromptFormat.ModelChatTemplate),
+            ["qwen3.5-4b"] = (LLMConstData._LLM_QWEN_3_5_4B_PATH, LLMConstData._LLM_QWEN_SKIP_THINKING_PREFILL, LLMAdminPromptFormat.ModelChatTemplate),
+            ["lfm3-1.7b"] = (AdminComparisonModels.Lfm3_1_7bPath, AdminComparisonModels.Lfm3SkipThinkingPrefill, LLMAdminPromptFormat.ModelChatTemplate),
+            ["llama-3b"] = (AdminComparisonModels.Llama3_2_3bPath, LLMConstData._LLM_NO_PREFILL, LLMAdminPromptFormat.ModelChatTemplate),
+            ["spark-x2.6-4b"] = (AdminComparisonModels.SparkX2_6_4bPath, AdminComparisonModels.SparkSkipThinkingPrefill, LLMAdminPromptFormat.SparkX)
+        };
 
         private static async Task<int> Main(string[] args)
         {
@@ -62,9 +74,29 @@ namespace ReRightTests.Harness
                     case "--verbose":
                         EngineLog.EchoToConsole = true;
                         break;
+                    case "--admin":
+                        options.AdminModelName = RequireValue(args, ref i);
+                        if (!adminModels.ContainsKey(options.AdminModelName))
+                            throw new ArgumentException($"Unknown admin model '{options.AdminModelName}'. Known: {string.Join(", ", adminModels.Keys)}.");
+                        break;
+                    case "--admin-on":
+                        string placement = RequireValue(args, ref i);
+                        options.AdminPlacement = placement switch
+                        {
+                            "gpu" => LLMModelPlacement.Gpu,
+                            "cpu" => LLMModelPlacement.Cpu,
+                            _ => throw new ArgumentException($"--admin-on must be gpu or cpu, got '{placement}'.")
+                        };
+                        break;
                     default:
-                        throw new ArgumentException($"Unknown argument '{args[i]}'. Usage: [unit|llm|all] [--runs N] [--filter text] [--verbose]");
+                        throw new ArgumentException($"Unknown argument '{args[i]}'. Usage: [unit|llm|all] [--runs N] [--filter text] [--verbose] [--admin {string.Join("|", adminModels.Keys)}] [--admin-on gpu|cpu]");
                 }
+            }
+            if (options.AdminModelName != null || options.AdminPlacement != null)
+            {
+                LLMAdminModelSettings game = options.AdminSettings;
+                (string path, string prefill, LLMAdminPromptFormat format) = options.AdminModelName != null ? adminModels[options.AdminModelName] : (game.ModelRelativePath, game.AssistantPrefill, game.PromptFormat);
+                options.AdminSettings = new LLMAdminModelSettings(path, options.AdminPlacement ?? game.Placement, prefill, format, game.ContextSizeTokens, game.CpuThreads);
             }
             options.RunUnit = suite == "unit" || suite == "all";
             options.RunLlm = suite == "llm" || suite == "all";
@@ -127,9 +159,10 @@ namespace ReRightTests.Harness
             report.AppendLine($"## LLM suite ({options.Runs} runs per scenario)").AppendLine();
 
             var loadTimer = Stopwatch.StartNew();
-            GameWorld.StartRealEngine();
+            GameWorld.StartRealEngine(options.AdminSettings);
             GameWorld.StartClock();
-            Console.WriteLine($"  model loaded in {loadTimer.Elapsed.TotalSeconds:F1}s");
+            Console.WriteLine($"  models loaded in {loadTimer.Elapsed.TotalSeconds:F1}s | conversation: {System.IO.Path.GetFileName(LLMConstData._LLM_MODEL_RELATIVE_PATH)} | admin: {options.AdminSettings}");
+            report.AppendLine($"Conversation model: {System.IO.Path.GetFileName(LLMConstData._LLM_MODEL_RELATIVE_PATH)}. Admin model: {options.AdminSettings}.").AppendLine();
 
             bool gatingPassed = true;
             foreach (LlmScenario scenario in LlmScenarios.All().Where(s => Selected(options, s.Name)))

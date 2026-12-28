@@ -11,6 +11,18 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-28 - Claude Code (Opus 5.5) - ResumeDialog → OpenAIDialog (#25)
+
+**Component:** DialogManager.cs
+
+**Observation:** `ResumeDialog` re-typed the NPC's last line; greetings went through `ShowDialog` with a fake "Hello".
+
+**Changes Made:** `ResumeDialog` replaced by `OpenAIDialog(dialog, npcID, onFinish)`: opens the box, waits for `LLM_NPCController.getOpeningLine`, stores it with `rememberAIReply`, types it. A failure is logged with `Debug.LogException` and closes the box.
+
+**Impact:** One entry point for every AI conversation start.
+
+**Recommendations:** None.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - #4 dialog.Lines cleanup + resume support
 
 ### Component: Dialog.cs, DialogManager.cs

@@ -61,6 +61,19 @@ public class LLM_NPCController : MonoBehaviour
         return dialog;
     }
 
+    public async Task<string> getOpeningLine(List<string> userSpeech, Guid npcID){
+        if (constData._tcp)
+        {
+#pragma warning disable CS0162
+            return await getDialog(userSpeech, npcID, constData._NPC_CONVERSATION_OPENER);
+#pragma warning restore CS0162
+        }
+        NPCOpening opening = await UnityLLM.Instance.openConversationWithContext(new NPCOpeningRequest(npcID, GameClock.Instance.Now));
+        string repeatNote = opening.IsRepeat ? ", repeated" : "";
+        Debug.Log($"Opening from LLM ({opening.Kind}{repeatNote}) --------- {opening.Text}");
+        return opening.Text;
+    }
+
     public string generatePersonality(NPCProfile profile){
         if (profile == null)
             throw new ArgumentNullException(nameof(profile), "An AI NPC needs an NPCProfile to build its personality.");

@@ -13,6 +13,144 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-29 - Claude Code (Opus 5.5) - Pick-up shows the last line again
+
+**Component:** UnityLLM.openConversationWithContext, NPCOpeningDirector
+
+**Observation:** With an unquoted stage direction, the 1B reacted to being told the player had walked away ("What's wrong? Did I say something you didn't like?") instead of carrying the conversation on. The user chose to bring back showing the last line.
+
+**Changes Made:**
+- `PickUpWhereLeftOff` returns `NPCOpeningDirector.LastLineShownAgain(ctx)`: the NPC's last line, `IsRepeat = true`, no inference, nothing committed (the line is already in history), memory timer untouched.
+- The PickUpWhereLeftOff stage direction was removed; `BuildStageDirection` throws for that kind.
+- Debug log: `Opening <name>: PickUpWhereLeftOff (last line shown again, no inference)`.
+
+**Impact:** Unit tests 31/31. `opening_repeats_until_answered_shows_last_line_then_uses_summary` 10/10, `replay_2026_12_29_pick_up_shows_last_line` 10/10. Works on the KV-cache route too, since nothing is inserted.
+
+**Recommendations:** If longer gaps within the half-life should get a fresh line later, generate it with the admin model from the topic rather than telling the conversation model the player left.
+
+## 2026-12-29 - Claude Code (Opus 5.5) - 20-run admin decision, wrapping quotes, example-name leak
+
+**Component:** NPCHistoryManager (CleanOutput), UnityLLM (KV route), SummarizeConversationTool
+
+**Observation:**
+- 20 runs each, GPU, after the seed fix (Llama-3.2-1B conversation model):
+
+| Admin model | SummaryFailed | Summary scenario | Tavern replay | Replay summaries with Aditya / fish |
+|---|---|---|---|---|
+| Qwen3.5-4B | 0 | 20/20 | 13/20 | 20/20 / 19/20 |
+| Spark-X2.6-4B | 5 | 16/20 | 14/20 | 19/19 / 19/19 |
+
+- Qwen wins: Spark's 5-run lead was noise, and at 20 runs Spark copied 6–8 words on both attempts 5 times. The game keeps Qwen3.5-4B; Spark stays in `Models/AdminComparison~`.
+- Both models called a player who never gave a name "Pell", the player's name in the worked example (Qwen 3 summary lines, Spark 9).
+- NPC replies often arrived wrapped in double quotes.
+- The remaining replay failures are the 1B conversation model ignoring correct notes ("It's me, Mira", "you love the sea").
+
+**Changes Made:**
+- `NPCHistoryManager.WithoutWrappingQuotes`, applied in `CleanOutput` (replies, opening lines, admin output) and on the KV route.
+- Summary instruction: call an unnamed player "the player", never invent a name, never use the example's names or details.
+
+**Impact:**
+- Summary scenario, 20 runs, Qwen: 20/20, and 0 of 21 summaries used Pell, Brannoc or an invented name.
+- Tavern replay, 20 runs: 0 SummaryFailed, Aditya in 20/20 summaries, fish in 18/20, no replies wrapped in quotes. The scenario passed 9/20 (13/20 before); every failure was the 1B's answer, not the notes.
+
+**Recommendations:** Work on the conversation model's use of its notes (#22): role confusion with "my name", and paraphrasing likes ("the sea" for fish).
+
+## 2026-12-29 - Claude Code (Opus 5.5) - Pick-up line copied the last line; admin model comparison
+
+**Component:** Backend/NPCSampling.cs (new), UnityLLM, NPCOpeningDirector, Admin/AdminPromptWriter.cs (new), Config/LLMAdminPromptFormat.cs (new), LLMAdminModelSettings, LLMAdmin, LLMConstData
+
+**Observation:**
+- The user's log: Mira's PickUpWhereLeftOff line after under a minute away was her last line word for word (19 words). The copy guard retried, and the retry was **identical**.
+- Cause 1: each NPC context built one `DefaultSamplingPipeline` at creation. Its seed is random per instance (checked: two pipelines got 852063242 and 3088405660) but then fixed, so the same prompt always produced the same reply. This also explains earlier "cached" replies.
+- Cause 2: the stage direction quoted the last line right before generation.
+- Admin comparison: Spark-X2.6-4B failed every summary with `llama_chat_apply_template failed: template not found`; llama.cpp's built-in matcher does not recognise its Jinja template.
+
+**Changes Made:**
+- `NPCSampling.FreshFor` builds a new pipeline with a new seed for every NPC generation (stateless and KV routes), keeping the NPC's temperature, repeat penalty, top-p, max tokens and anti-prompts. It throws `[InvalidRequest]` for a non-default pipeline.
+- The copy retry uses a new seed, temperature `_NPC_LLM_COPY_RETRY_TEMPERATURE` (0.95) and a system line saying the reply repeated earlier words.
+- The PickUpWhereLeftOff stage direction no longer quotes the last line.
+- Admin prompt format setting (`LLMAdminPromptFormat`, `_LLM_ADMIN_PROMPT_FORMAT`, new `LLMAdminModelSettings` argument). `SparkX` writes Spark's layout explicitly; Spark's end token added to the admin anti-prompts.
+- The unclosed-thinking error now includes the first 300 characters of the output.
+
+**Impact:**
+- `replay_2026_12_29_pick_up_copied_last_line`: 20/20. A/B over 20 runs of `opening_picks_up…`: unquoted 18/20, quoted 16/20 (both with the seed fix).
+- Admin comparison (Llama-3.2-1B conversation model; 5 GPU runs each unless noted; "replay" = `replay_2026_12_28_fishes_and_tavern`):
+
+| Admin model | Size | Summary scenario | Replay GPU | Replay CPU (3 runs) | Replay CPU time | Notes |
+|---|---|---|---|---|---|---|
+| Spark-X2.6-4B (`SparkX` format) | 3.54 GB | 5/5 | 3/5 | 3/3 | 47.6 s | 8/8 summaries opened "The player is Aditya and enjoys fishes"; no SummaryFailed |
+| Qwen3.5-4B | 3.0 GB | 5/5 | 1/5 | 0/3 | 53.1 s | dropped "fish" in 3 of 8 summaries; 1 SummaryFailed (copy) in this suite, 1 more in the A/B runs |
+| Llama-3.2-3B | 2.0 GB | 4/5 | 2/5 | 1/3 | 37.4 s | writes about Mira more than the player; misattributes likes; 1 SummaryFailed |
+| LFM3-1.7B | 1.1 GB | 2/5 | 2/5 | - | - | reasons despite the `<think></think>` prefill (output contains `…</think>` mid-text); used "Pell" from the worked example; 1 SummaryFailed |
+
+- Replay failures left with Spark are the 1B conversation model answering "My name is Mira" while the notes are correct.
+
+**Recommendations:**
+- Spark-X2.6-4B is the most reliable summariser in these runs. The samples are small (5 runs), so confirm with `--runs 20` before relying on it.
+- The conversation model is now the weak link (checklist #22 / role confusion).
+
+## 2026-12-28 - Claude Code (Opus 5.5) - LLamaSharp 1.1.2: Qwen3.5-4B admin model compared
+
+**Component:** Admin model (LLMAdmin), Tests harness
+
+**Observation:**
+- The user upgraded LLamaSharp from 0.27.0 to 1.1.2. The engine compiled unchanged, and the native folder layout is the same, so the loader constants still match.
+- Qwen3.5-4B (bartowski) now loads.
+- LLM suite, Llama-3.2-1B as the conversation model:
+
+| Admin model | Runs | Pick-up + summary scenario | Tavern replay | Time per summary scenario run |
+|---|---|---|---|---|
+| Llama-3.2-1B on GPU (earlier run, LLamaSharp 0.27) | 5 | 2/5 (3 `[SummaryFailed]`) | 2/5 | ~1.2 s |
+| Qwen3.5-4B on GPU | 5 | 5/5 | 3/5 | ~1.6 s |
+| Qwen3.5-4B on CPU (4 threads) | 3 | 3/3 | 3/3 | ~12 s |
+
+- Qwen summaries were accurate, in its own words, and put the player's name and likes first. In 5 GPU runs the copy check retried once and never threw.
+- The remaining tavern-replay failures are the 1B conversation model ignoring the notes ("My name is Mira. And you are...?" to "Whta is my name?"), not the summary.
+- On the CPU a summary takes about 10 s. It runs in the background on the minute sweep, so the player waits only if they come back before it finishes.
+
+**Changes Made:** No engine code changed. README dependency notes updated.
+
+**Impact:** Qwen3.5-4B is a workable admin model on both placements.
+
+**Recommendations:**
+- Switch `_LLM_ADMIN_MODEL_RELATIVE_PATH` to `_LLM_QWEN_3_5_4B_PATH` and `_LLM_ADMIN_ASSISTANT_PREFILL` to `_LLM_QWEN_SKIP_THINKING_PREFILL`. Use `Cpu` placement on machines short of VRAM.
+- Improve L3 fact extraction (checklist #27).
+
+## 2026-12-28 - Claude Code (Opus 5.5) - #25 Admin summaries, opening lines, copy guard
+
+**Component:** Admin/ (new), Conversation/ (new), Memory/NPCCopyGuard.cs (new), NPCHistoryManager, NPCMemoryDecay, NPCMemoryExtractor, NPCContext, UnityLLM, LLMEngine_intf, LLMConstData, LLMEngineException
+
+**Observation:**
+- The "cached replies" in the 2026-12-28 Mira log were not caching. The 1B summariser echoed the transcript ("You said: … The player said: …"), cut at 120 tokens. That text went into the system prompt as "Earlier in this conversation", and the model copied it back word for word ("…You'd like to join me").
+- Asked "Whta is my name?", Mira answered "My name's Mira" because the copied summary was written from her side.
+- The greeting was a fake player "Hello", and a resume re-typed the last line instead of picking the conversation up.
+
+**Changes Made:**
+- Admin model slot (`LLMAdmin`): a second `LLamaWeights` with its own path, chat template, assistant prefill and placement (`LLMModelPlacement.Gpu` / `Cpu` = system RAM, `_LLM_ADMIN_CPU_THREADS`). Jobs are tool calls (`AdminToolCall` + JSON arguments → `AdminTool.Run`).
+- `summarize_conversation` tool replaces the summariser in NPCHistoryManager:
+  - third-person notes with the player's name and likes first
+  - a worked example using names that exist nowhere in the game
+  - `NPCCopyGuard` check (6+ shared words in a row = copy), one retry at 0.6, then `[SummaryFailed]`
+- Background summaries: the minute sweep starts the summary when a half-life passes (`ctx.MemoryWork`); conversations await it first. A failed job is kept for the next conversation to report.
+- Opening lines (`openConversationWithContext`, `NPCOpeningDirector`):
+  - a stage direction per memory stage (FirstMeeting, PickUpWhereLeftOff, ReturnAfterSummary, ReturnAfterFading, StrangerAgain)
+  - the line is held as `PendingOpening` and repeated without inference until the player replies, then committed (stage direction + line) before the reply
+  - a stage change discards it; it never resets the memory timer
+- Reply and opening copy guard: if a line copies 6+ words from an earlier NPC line or the notes, it is generated once more; if the second attempt also copies, it is kept with a warning.
+- `CreateNPCContext` takes the NPC's name. `LLMFailure.InvalidMemoryState` added. Stage directions are skipped by fact and keyword extraction.
+- Logging: decay log prints the full summary, facts and keywords; fold log names the admin model; `_llmDebugPrompts` logs composed prompts.
+
+**Impact:**
+- Harness (`Tests/`), Llama-3.2-1B as both models, 5 runs:
+  - the new opening flow and every memory stage pass
+  - the summary copy check fired as designed: 3 of 5 runs of `opening_picks_up_then_repeats_then_uses_summary` threw `[SummaryFailed]` (8 words copied twice)
+  - the tavern replay passes 2/5; the player's name is now right in every run, but the 1B sometimes swaps who likes what ("Aditya, a mapmaker")
+- Qwen3.5-4B (bartowski, converted 2026-05-19) does not load in LLamaSharp 0.27: `missing tensor 'blk.32.ssm_conv1d.weight'`.
+
+**Recommendations:**
+- Use a stronger admin model. With the 1B as admin and summaries that throw on a second copy, players will see `[SummaryFailed]` often. Candidates: an older Qwen3.5-4B conversion (unsloth, 2026-03-02, 2.74 GB), Llama-3.2-3B, or upgrading LLamaSharp to 1.1.x.
+- The game-side files (`LLM_NPCController`, `DialogManager`, `NPCController`) are not compiled by the harness; compile in Unity.
+
 ## 2026-12-28 - Claude Code (Opus 5.5) - Out-of-Unity test harness
 
 ### Component: Tests/ (repository root)

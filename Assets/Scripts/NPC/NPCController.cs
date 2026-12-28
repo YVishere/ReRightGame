@@ -78,18 +78,10 @@ public class NPCController : MonoBehaviour, Interactable_intf
             charMove.restoreOldLookTowards();
         };
 
-        if (canResumeLLMConversation())
-            StartCoroutine(DialogManager.Instance.ResumeDialog(dialog, npcID, onConversationEnd));
+        if (isAI)
+            StartCoroutine(DialogManager.Instance.OpenAIDialog(dialog, npcID, onConversationEnd));
         else
-            StartCoroutine(DialogManager.Instance.ShowDialog(dialog, npcID, onConversationEnd, isAI, constData._NPC_CONVERSATION_OPENER));
-    }
-
-    private bool canResumeLLMConversation()
-    {
-        if (!isAI || constData._tcp) return false;
-#pragma warning disable CS0162
-        return UnityLLM.Instance.CanResumeConversation(npcID, GameClock.Instance.Now);
-#pragma warning restore CS0162
+            StartCoroutine(DialogManager.Instance.ShowDialog(dialog, npcID, onConversationEnd));
     }
 
     private void dialogBecomesContext()
@@ -124,7 +116,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
             }
             else
             {
-                UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes));
+                UnityLLM.Instance.CreateNPCContext(npcID, profile.DisplayName, npcPersonality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes));
             }
         }
 

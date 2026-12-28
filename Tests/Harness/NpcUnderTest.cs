@@ -6,25 +6,23 @@ namespace ReRightTests.Harness
 {
     internal sealed class Interaction
     {
-        internal bool Resumed { get; }
-        internal string NpcLine { get; }
-        internal NPCReply Reply { get; }
+        internal NPCOpening Opening { get; }
+        internal NPCOpeningKind Kind => Opening.Kind;
+        internal bool IsRepeat => Opening.IsRepeat;
+        internal string NpcLine => Opening.Text;
 
-        internal Interaction(bool resumed, string npcLine, NPCReply reply)
+        internal Interaction(NPCOpening opening)
         {
-            Resumed = resumed;
-            NpcLine = npcLine;
-            Reply = reply;
+            Opening = opening;
         }
     }
 
     internal sealed class NpcUnderTest
     {
-        private string lastNpcLine;
-
         internal Guid Id { get; } = Guid.NewGuid();
         internal NPCProfile Profile { get; }
         internal List<string> Transcript { get; } = new List<string>();
+        internal List<string> NpcLines { get; } = new List<string>();
 
         private NpcUnderTest(NPCProfile profile)
         {
@@ -37,29 +35,35 @@ namespace ReRightTests.Harness
         {
             var npc = new NpcUnderTest(profile);
             string personality = profile.BuildSystemPrompt();
-            GameWorld.Engine.CreateNPCContext(npc.Id, personality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes));
+            GameWorld.Engine.CreateNPCContext(npc.Id, profile.DisplayName, personality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes));
             npc.Transcript.Add($"[{GameWorld.Clock.Now}] spawned {profile.DisplayName} (half-life {profile.MemoryHalfLifeGameMinutes} game min)");
             return npc;
         }
 
         internal async Task<Interaction> Interact()
         {
-            if (GameWorld.Engine.CanResumeConversation(Id, GameWorld.Clock.Now))
-            {
-                Transcript.Add($"[{GameWorld.Clock.Now}] (resumed) {Profile.DisplayName}: {lastNpcLine}");
-                return new Interaction(true, lastNpcLine, null);
-            }
-            NPCReply greeting = await Say(constData._NPC_CONVERSATION_OPENER);
-            return new Interaction(false, greeting.Text, greeting);
+            NPCOpening opening = await GameWorld.Engine.openConversationWithContext(new NPCOpeningRequest(Id, GameWorld.Clock.Now));
+            string repeat = opening.IsRepeat ? ", repeated" : "";
+            Transcript.Add($"[{GameWorld.Clock.Now}] (walks up: {opening.Kind}{repeat}) {Profile.DisplayName}: {opening.Text}");
+            if (!opening.IsRepeat) NpcLines.Add(opening.Text);
+            return new Interaction(opening);
         }
 
         internal async Task<NPCReply> Say(string playerMessage)
         {
             Transcript.Add($"[{GameWorld.Clock.Now}] Player: {playerMessage}");
             NPCReply reply = await GameWorld.Engine.talk2LLMWithContext(new NPCRequest(Id, playerMessage, GameWorld.Clock.Now));
-            lastNpcLine = reply.Text;
             Transcript.Add($"[{GameWorld.Clock.Now}] {Profile.DisplayName}: {reply.Text}");
+            NpcLines.Add(reply.Text);
             return reply;
+        }
+
+        internal async Task SettleMemory()
+        {
+            Task work = Memory.MemoryWork;
+            if (work == null) return;
+            await work;
+            Note($"memory now {Memory.DecayStage}; summary: {(Memory.ConversationSummary.Length == 0 ? "(none)" : Memory.ConversationSummary)}");
         }
 
         internal void Note(string line)

@@ -3,10 +3,12 @@ using LLama;
 using LLama.Common;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 internal interface NPCContext_intf
 {
     Guid NpcId { get; set; }
+    string NpcName { get; }
     ChatHistory History { get; set; }
     InteractiveExecutor Executor { get; set; }
     ChatSession Session { get; set; }
@@ -19,6 +21,8 @@ internal interface NPCContext_intf
     string ConversationSummary { get; set; }
     List<string> RememberedFacts { get; }
     List<string> FadingKeywords { get; }
+    Task MemoryWork { get; set; }
+    NPCPendingOpening PendingOpening { get; set; }
 
     public void Close();
 }

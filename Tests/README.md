@@ -23,6 +23,19 @@ dotnet run --project Tests -- all --runs 5
 | `--filter text` | Only tests/scenarios whose name contains `text` |
 | `--verbose` | Echo engine `Debug.Log` output and llama.cpp native logs |
 
+Choosing the admin model (summaries) for a run:
+
+```powershell
+dotnet run --project Tests -- llm --admin llama-1b --admin-on gpu
+```
+```powershell
+dotnet run --project Tests -- llm --admin qwen3.5-4b --admin-on cpu
+```
+
+`--admin` accepts `llama-1b`, `qwen3.5-4b` (the game's models) and `lfm3-1.7b`, `llama-3b`, `spark-x2.6-4b`. The last three are comparison models in `Assets/StreamingAssets/Models/AdminComparison~/` (listed in `Harness/AdminComparisonModels.cs` with their skip-thinking prefills; Spark uses the `SparkX` prompt format); the game never loads them.
+
+Without these flags the run uses the game's own settings (`LLMAdminModelSettings.FromConstData()`). The console and report name the admin model and where it ran.
+
 The exit code is 0 when everything gating passes. Each run writes a markdown report with every transcript to `Tests/TestResults/run-<timestamp>.md` (gitignored).
 
 ## How it stays "the real game"
@@ -31,8 +44,9 @@ The exit code is 0 when everything gating passes. Each run writes a markdown rep
 - **Same native DLLs and model**: `LLamaSharp` and its dependencies are referenced from `Assets/Packages`, the engine's own `LLamaNativeBackendLoader` loads the same CUDA/CPU llama.cpp DLLs as the Editor, and the model comes from `Assets/StreamingAssets`.
 - **Same profiles**: scenarios load `Assets/Data/NPCProfiles/*.asset` (Mira, Tobin) and build prompts with the real `NPCProfile.BuildSystemPrompt()`.
 - **Same flow** (`Harness/NpcUnderTest.cs`), one method per game step:
-  - `Spawn` = `NPCController.Start` (`CreateNPCContext` with the profile's prompt and memory trait)
-  - `Interact` = `NPCController.Interact` (resume via `CanResumeConversation`, otherwise greet with `_NPC_CONVERSATION_OPENER`)
+  - `Spawn` = `NPCController.Start` (`CreateNPCContext` with the profile's name, prompt and memory trait)
+  - `Interact` = `NPCController.Interact` (`openConversationWithContext`; returns the opening kind and whether the line was a repeat)
+  - `SettleMemory` waits for a background admin summary the clock sweep started, the way time passing in the game would
   - `Say` = `LLM_NPCController.getDialog` (`talk2LLMWithContext` with an `NPCRequest` stamped by the game clock)
 - **Time is a keybind, not a wait**: the harness owns one real `GameClock`, paused, and wires `OnGameMinutePassed` to `ApplyMemoryDecay` exactly like `GameController`. `GameWorld.AdvanceHalfLives(profile, n)` calls `GameClock.AdvanceBy`, the same call the in-game F6/F7/F8 debug keys make.
 
@@ -63,4 +77,4 @@ Only what the engine touches: `MonoBehaviour`, `ScriptableObject`, `Object.name`
 - Dialog UI, input and typing (`DialogManager`), scene wiring and the TCP path.
 
 ## Requirements
-.NET SDK able to target `net10.0` and the .NET 10 runtime; Windows x64. Unity does not need to be open. If it is, both share the GPU.
+.NET SDK able to target `net11.0` and the .NET 11 runtime (the LLamaSharp 1.1.2 dependencies are built against .NET 11 libraries); Windows x64. Unity does not need to be open. If it is, both share the GPU.

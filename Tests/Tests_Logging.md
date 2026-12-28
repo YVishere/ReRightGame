@@ -11,6 +11,70 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-29 - Claude Code (Opus 5.5) - Pick-up tests follow "show the last line again"
+
+**Component:** Suites/UnitTests.cs, Suites/LlmScenarios.cs
+
+**Changes Made:** Unit test `pick_up_shows_the_last_line_again_without_a_stage_direction` and `return_direction_says_how_long_ago` replace the pick-up stage-direction test. Scenario `opening_repeats_until_answered_shows_last_line_then_uses_summary` (pending greeting repeated then committed; last line shown again; summary greeting) replaces `opening_picks_up_then_repeats_then_uses_summary`. `replay_2026_12_29_pick_up_shows_last_line` replaces the copy replay, and checks the next reply does not react to the player leaving.
+
+**Impact:** 31/31 unit tests; both scenarios 10/10.
+
+**Recommendations:** None.
+
+## 2026-12-29 - Claude Code (Opus 5.5) - Quote stripping test; 20-run admin comparison
+
+**Component:** Suites/UnitTests.cs
+
+**Changes Made:** Unit test `wrapping_quotes_are_removed_from_replies` (straight and curly quotes, apostrophes and single quotes kept, cut-off quotes, inner dialogue left alone, a lone quote becomes empty). 30 unit tests.
+
+**Impact:** 30/30 pass. The 20-run comparison chose Qwen3.5-4B over Spark-X2.6-4B (see the LLMEngine log).
+
+**Recommendations:** Five runs were not enough to rank admin models; use 20.
+
+## 2026-12-29 - Claude Code (Opus 5.5) - Comparison admin models, seed and prompt-format tests
+
+**Component:** Harness/AdminComparisonModels.cs (new), Program.cs, Suites/UnitTests.cs, Suites/LlmScenarios.cs
+
+**Observation:** The user downloaded three comparison admin models and reported a pick-up line that copied the last line.
+
+**Changes Made:**
+- `--admin lfm3-1.7b|llama-3b|spark-x2.6-4b`, with paths under `Assets/StreamingAssets/Models/AdminComparison~/` (SHA256 verified against Hugging Face). Each admin entry now names its prompt format.
+- Unit tests (29): fresh seed per generation keeps the NPC settings; pick-up direction does not quote the last line; Spark-X prompt matches its chat template with thinking off.
+- Scenario `replay_2026_12_29_pick_up_copied_last_line`.
+
+**Impact:** 29/29 unit tests. Comparison results are in the LLMEngine log.
+
+**Recommendations:** Run `--runs 20` for any admin model before switching the game to it.
+
+## 2026-12-28 - Claude Code (Opus 5.5) - Retargeted to .NET 11 for LLamaSharp 1.1.2
+
+**Component:** ReRightTests.csproj
+
+**Observation:** After the LLamaSharp 1.1.2 upgrade the HintPaths pointed at removed package folders. The new dependencies reference the 11.0 versions of System.Text.Json, System.Text.Encodings.Web and System.Diagnostics.DiagnosticSource, which gave MSB3277 conflicts on net10.0.
+
+**Changes Made:** HintPaths moved to LLamaSharp.1.1.2, Microsoft.Bcl.AsyncInterfaces.11.0.1, Microsoft.Extensions.AI.Abstractions.11.1.0, Microsoft.Extensions.Logging.Abstractions.11.0.1, System.Linq.Async.7.0.1 and System.Numerics.Tensors.11.0.1. Target framework changed from net10.0 to net11.0.
+
+**Impact:** Builds with 0 warnings and 0 errors; 27/27 unit tests pass. See the LLMEngine log for the admin model comparison.
+
+**Recommendations:** Update the HintPaths whenever NuGetForUnity upgrades a package.
+
+## 2026-12-28 - Claude Code (Opus 5.5) - Harness updated for #25
+
+**Component:** Harness/NpcUnderTest.cs, GameWorld.cs, Program.cs, Checks.cs, Suites/UnitTests.cs, Suites/LlmScenarios.cs
+
+**Observation:** The engine now opens conversations itself, summarises in the background with an admin model, and rejects copied lines.
+
+**Changes Made:**
+- `Interact` calls `openConversationWithContext` and returns the opening kind and repeat flag. `SettleMemory` awaits background memory work.
+- `--admin llama-1b|qwen3.5-4b` and `--admin-on gpu|cpu` choose the admin model; the report names it.
+- `ReplyExpectations.DoesNotCopy` uses `NPCCopyGuard`.
+- Unit tests (27): copy guard, opening kind per stage, stage-direction text and elapsed time, pending opening commit/clear, extractor skips stage directions, summarize tool-call JSON round trip, unknown tool and bad admin settings, background sweep failure is kept.
+- Scenarios: `opening_picks_up_then_repeats_then_uses_summary` replaces the resume scenario; `replay_2026_12_28_fishes_and_tavern` replays the user's log; other scenarios check their opening kind.
+
+**Impact:** 27/27 unit tests pass. LLM suite with the 1B admin (5 runs): `opening_picks_up…` 2/5 (3 `[SummaryFailed]` from the copy check), `replay_2026_12_28…` 2/5, the rest pass. `--admin qwen3.5-4b` fails to load (see LLMEngine log).
+
+**Recommendations:** Re-run with a stronger admin model before changing thresholds.
+
 ## 2026-12-28 - Claude Code (Opus 5.5) - Harness created
 
 ### Component: ReRightTests.csproj, UnityShim, Harness, Suites (NEW)

@@ -11,6 +11,21 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-28 - Claude Code (Opus 5.5) - NPC opens the conversation (#25)
+
+**Component:** NPCController.cs, LLM_NPCController.cs
+
+**Observation:** AI NPCs greeted by sending a fake player "Hello", and resumed by re-typing their last line.
+
+**Changes Made:**
+- `Interact()` always starts `DialogManager.OpenAIDialog` for AI NPCs; `canResumeLLMConversation` removed.
+- New `LLM_NPCController.getOpeningLine(userSpeech, npcID)` calls `openConversationWithContext` and logs `Opening from LLM (<kind>[, repeated])`. The TCP path keeps `_NPC_CONVERSATION_OPENER`.
+- `CreateNPCContext` now passes `profile.DisplayName`.
+
+**Impact:** The NPC speaks first with a line that fits how long the player was away. Leaving without replying and coming back shows the same line.
+
+**Recommendations:** Compile in Unity; these files are outside the test harness.
+
 ## 2026-12-24 - Claude Code (Opus 5.5) - NPCProfile ScriptableObject (#10 / #12)
 
 ### Component: NPCProfile.cs (NEW), NPCController.cs, LLM_NPCController.cs

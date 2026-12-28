@@ -25,7 +25,7 @@ internal static class NPCMemoryExtractor
 
     public static void RememberFacts(List<string> rememberedFacts, IReadOnlyList<ChatHistory.Message> evictedMessages)
     {
-        foreach (var message in evictedMessages)
+        foreach (var message in evictedMessages.Where(IsSpoken))
         {
             bool spokenByPlayer = message.AuthorRole == AuthorRole.User;
             foreach (var (pattern, playerSubject, npcSubject) in factPatterns)
@@ -44,7 +44,7 @@ internal static class NPCMemoryExtractor
     public static void RememberKeywords(List<string> fadingKeywords, IReadOnlyList<ChatHistory.Message> evictedMessages)
     {
         var scores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var message in evictedMessages)
+        foreach (var message in evictedMessages.Where(IsSpoken))
         {
             string[] words = Regex.Split(message.Content, @"[^\w']+");
             for (int i = 0; i < words.Length; i++)
@@ -68,6 +68,11 @@ internal static class NPCMemoryExtractor
             fadingKeywords.Add(keyword);
         }
         DropOldest(fadingKeywords, LLMConstData._LLM_FADING_KEYWORDS_CAPACITY);
+    }
+
+    private static bool IsSpoken(ChatHistory.Message message)
+    {
+        return message.AuthorRole != AuthorRole.System;
     }
 
     internal static void DropOldest(List<string> memories, int capacity)
