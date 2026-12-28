@@ -56,7 +56,7 @@ public interface LLMEngine_intf
 - `NPCRequest(Guid npcId, string playerMessage, GameTimestamp sentAt)` validates in the constructor and throws `[InvalidRequest]` for an empty id, a blank message, or a message longer than `LLMConstData._USER_LLM_INPUT_CHAR_LIM`. `sentAt` is the game time of the turn (the game passes `GameClock.Instance.Now`).
 
 ### NPCMemoryTrait
-- `NPCMemoryTrait(long halfLifeGameSeconds)` or `NPCMemoryTrait.FromGameMinutes(int)`; throws `[InvalidRequest]` unless the half-life is positive. Built from `NPCController.memoryHalfLifeGameMinutes`.
+- `NPCMemoryTrait(long halfLifeGameSeconds)` or `NPCMemoryTrait.FromGameMinutes(int)`; throws `[InvalidRequest]` unless the half-life is positive. Built from the NPC's `NPCProfile.MemoryHalfLifeGameMinutes`.
 
 ### NPCReply
 - `NpcId`, `Text`, `WasCutByTokenLimit`, `GeneratedTokenCount` (get-only).
@@ -155,7 +155,7 @@ Runs on domain reload. Disables every `LLamaSharp.Backend.Cpu` DLL as a Unity pl
 
 ## Request Flow
 
-1. `NPCController.Start()` calls `UnityLLM.Instance.CreateNPCContext(npcID, persona, NPCMemoryTrait.FromGameMinutes(memoryHalfLifeGameMinutes))`.
+1. `NPCController.Start()` calls `UnityLLM.Instance.CreateNPCContext(npcID, persona, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes))`, with the persona from `NPCProfile.BuildSystemPrompt()`.
 2. The player interacts. If `CanResumeConversation` is true, `DialogManager.ResumeDialog` re-shows the last line with no inference. Otherwise `DialogManager.ShowDialog` calls `LLM_NPCController.getDialog(..., userMessage)` with `constData._NPC_CONVERSATION_OPENER` for the first turn and the typed text afterwards.
 3. `getDialog` builds `new NPCRequest(npcID, userMessage, GameClock.Instance.Now)` and awaits `UnityLLM.Instance.talk2LLMWithContext(request)`, which first applies any memory decay due since the last conversation.
 4. On success the reply text is typed out. On any exception `DialogManager` logs it with `Debug.LogException` and closes the dialog.

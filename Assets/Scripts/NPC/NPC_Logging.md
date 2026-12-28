@@ -11,6 +11,24 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-24 - Claude Code (Opus 5.5) - NPCProfile ScriptableObject (#10 / #12)
+
+### Component: NPCProfile.cs (NEW), NPCController.cs, LLM_NPCController.cs
+**Observation**: Every AI NPC shared one hardcoded persona (`generatePersonality` picked between two strings via `ogAI`) and a half-life defaulted from a constant.
+
+**Changes Made**:
+- `NPCProfile` ScriptableObject: `displayName`, `persona`, `memoryHalfLifeGameMinutes`; `Validate()` and `BuildSystemPrompt()` throw on missing data.
+- `NPCController`: `ogAI` and `memoryHalfLifeGameMinutes` replaced by a required `profile` field (read-only `Profile` property). AI NPCs without one throw in `Start()`.
+- `generatePersonality(NPCProfile)` returns the profile's system prompt; the "To be implemented" stub and hardcoded personas are gone.
+- `constData._NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES` removed; `_NPC_PROFILE_PROMPT_FORMAT` added.
+- Assets `Assets/Data/NPCProfiles/NPCProfile_Mira.asset` (240 min) and `NPCProfile_Tobin.asset` (30 min) created and assigned to `npc_1`/`npc_2` in `SampleScene`; stale `ogAI`/half-life values removed from `npc_0`, `npc_1`, `npc_2`.
+
+**Impact**: Personas and memory traits are per-character data assets, the base for zones (#8/#9), data-driven spawning (#19) and fine-tuning persona variety (#20).
+
+**Recommendations**:
+- `Assets/Data/` and `Assets/Scenes/` are not on the `.gitignore` allow-list, so profiles and the scene are not in git.
+- Generating new profiles with the LLM (instead of authoring them) can build on `NPCProfile` later.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - Single LLM_NPCController + #3 greet vs resume
 
 ### Component: LLM_NPCController.cs

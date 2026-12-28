@@ -12,8 +12,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
     [SerializeField] Dialog dialog;
     [SerializeField] List<Vector2> walkPoints;
     [SerializeField] float timerBetweenPattern = 1f;
-    [SerializeField] bool ogAI = false;
-    [SerializeField] int memoryHalfLifeGameMinutes = constData._NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES;
+    [SerializeField] NPCProfile profile;
 
     public enum NPCState { Idle, Walking, Speaking }
     CharacterMove charMove;
@@ -31,6 +30,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
 
     //Unique ID for each NPC
     public Guid npcID { get; private set; }
+    public NPCProfile Profile => profile;
 
     private bool stopRetrying = false;
     private string npcPersonality;
@@ -94,7 +94,9 @@ public class NPCController : MonoBehaviour, Interactable_intf
 
     private void dialogBecomesContext()
     {
-        npcPersonality = LLM_NPCController.Instance.generatePersonality(ogAI);
+        if (profile == null)
+            throw new InvalidOperationException($"AI NPC '{gameObject.name}' has no NPCProfile assigned. Create one via Assets > Create > ReRight > NPC Profile and drag it into the Profile field.");
+        npcPersonality = LLM_NPCController.Instance.generatePersonality(profile);
         dialog = new Dialog();
         dialog.initFirst(npcPersonality);
     }
@@ -122,7 +124,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
             }
             else
             {
-                UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality, NPCMemoryTrait.FromGameMinutes(memoryHalfLifeGameMinutes));
+                UnityLLM.Instance.CreateNPCContext(npcID, npcPersonality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes));
             }
         }
 

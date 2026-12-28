@@ -11,6 +11,17 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2026-12-28 - Claude Code (Opus 5.5) - Clock jumps and debug keybinds
+
+### Component: GameClock.cs, GameClockDebugKeys.cs (NEW)
+**Changes Made**:
+- `GameClock.AdvanceBy(long gameSeconds)` (positive only, fires `OnGameMinutePassed` once) and `Paused`/`SetPaused`.
+- `GameClockDebugKeys`: F5 pause/resume, F6 +1 minute, F7 +1 hour, F8 +1 day; development builds only.
+
+**Impact**: Memory decay stages can be reached in seconds in the Editor and in the `Tests/` harness.
+
+**Recommendations**: Add `GameClockDebugKeys` next to `GameClock` in the scene.
+
 ## 2026-12-23 - Claude Code (Opus 5.5) - GameClock created
 
 ### Component: GameClock.cs, GameState.asmdef (NEW)

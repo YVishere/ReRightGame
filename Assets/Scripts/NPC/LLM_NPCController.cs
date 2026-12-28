@@ -61,14 +61,9 @@ public class LLM_NPCController : MonoBehaviour
         return dialog;
     }
 
-    public string generatePersonality(bool custom = false, string customPersonality = "You are the first npc in this game who is connected to an LLM"){
-        Debug.Log("To be implemented -- LLM_NPCController.generatePersonality");
-        // return "You are an npc in a video game. You are a generic character.";
-        if (custom){
-            return customPersonality;
-        }
-        else{
-            return "You are an npc in a video game. You are a generic character.";
-        }
+    public string generatePersonality(NPCProfile profile){
+        if (profile == null)
+            throw new ArgumentNullException(nameof(profile), "An AI NPC needs an NPCProfile to build its personality.");
+        return profile.BuildSystemPrompt();
     }
 }

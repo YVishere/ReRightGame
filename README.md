@@ -98,6 +98,10 @@ If the compile time/reloading domain time/enter play mode time are too long, the
    git clone <repo-url>
    cd <repo-folder>
 
+## Testing
+
+`Tests/` is a .NET 10 console harness that compiles the real LLM engine outside Unity and runs model-free unit tests plus scripted conversations against the real model. Run `dotnet run --project Tests -- all` from the repository root; details in `Tests/README.md`.
+
 ## Notes & Pitfalls
  - Migrating to TLS/SSL might be a lot more challenging since the certificate generation only makes sense if they are dynamic and generated on a per-session basis. The current cryptography library for .NET in the Unity Engine I am using does not support this. My own approach through powershell did not work out either. Might need to find out if I even need this certificate.
  - At the time of writing, do not have CONDA on your system. The system relies on python on Path but the code you write and interact with uses CONDA so basically CONDA ends up becoming a blanket that chokes you.

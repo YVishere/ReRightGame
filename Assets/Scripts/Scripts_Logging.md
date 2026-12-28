@@ -109,3 +109,8 @@ This file is used by agentic models to log analysis, observations, and insights 
 **Impact**: The LLM engine's #7 lifecycle sweep runs once per game minute.
 
 **Recommendations**: A `GameClock` component must be added to the scene; `GameClock.Instance` throws otherwise.
+
+## 2026-12-24 - Claude Code (Opus 5.5) - constData profile prompt format
+
+### Component: constData.cs
+**Changes Made**: Removed `_NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES` (half-life now lives in each `NPCProfile`); added `_NPC_PROFILE_PROMPT_FORMAT`.

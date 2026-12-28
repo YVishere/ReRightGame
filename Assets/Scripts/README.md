@@ -20,7 +20,7 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 ### constData.cs
 **Game-side compile-time constants.** Every LLM engine constant now lives in `LLMEngine/Config/LLMConstData.cs`.
 - `_tcp` (`const bool`, default `false`): `false` = llama.cpp in-process via the `LLMEngine` assembly; `true` = legacy Python TCP server
-- `_NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES` (`const int`, `120`): starting value of each NPC's `memoryHalfLifeGameMinutes` Memory trait until personas generate their own (#10)
+- `_NPC_PROFILE_PROMPT_FORMAT` (`const string`, `"Your name is {0}. {1}"`): how `NPCProfile.BuildSystemPrompt()` joins the NPC's name and persona
 - `_NPC_CONVERSATION_OPENER` (`const string`, `"Hello"`): the first player line sent when an AI conversation starts (replaces the old hidden "Hello" substitution inside the engine)
 - Because `_tcp` is `const`, the compiler dead-code-eliminates the inactive branch — zero runtime overhead
 - **Rename note**: Previously named `USING_TCP`; renamed to `_tcp` for consistency
@@ -107,6 +107,10 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - RESTful API client implementation
 - Extended server communication protocols
 - Additional network service integrations
+
+### `/UI`
+**Heads-up display** built in code at runtime.
+- `GameClockDisplay.cs`: top-right game clock box on the `Canvas`, using the dialog font and box sprite; see `UI/README.md`
 
 ### `/GameState` (separate assembly: `GameState.asmdef`)
 **Game-wide state objects** with no UI.

@@ -27,6 +27,15 @@
 !PythonFiles/
 !PythonFiles/**
 
+!Tests/
+!Tests/**
+Tests/bin/
+Tests/obj/
+Tests/TestResults/
+
 __pycache__/
+
+!Assets/Data/
+!Assets/Data/**
 
 !*.meta

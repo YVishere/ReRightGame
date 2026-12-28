@@ -72,6 +72,21 @@ public class GameClock : MonoBehaviour
 
     public GameTimestamp Now => new GameTimestamp((long)elapsedGameSeconds);
 
+    public bool Paused { get; private set; }
+
+    public void SetPaused(bool paused)
+    {
+        Paused = paused;
+    }
+
+    public void AdvanceBy(long gameSeconds)
+    {
+        if (gameSeconds <= 0)
+            throw new ArgumentOutOfRangeException(nameof(gameSeconds), gameSeconds, "GameClock only moves forward by a positive number of game seconds.");
+        elapsedGameSeconds += gameSeconds;
+        OnGameMinutePassed?.Invoke(Now);
+    }
+
     private void Awake()
     {
         if (gameSecondsPerRealSecond <= 0f)
@@ -83,6 +98,7 @@ public class GameClock : MonoBehaviour
 
     private void Update()
     {
+        if (Paused) return;
         long minuteBeforeFrame = Now.TotalMinutes;
         elapsedGameSeconds += Time.deltaTime * gameSecondsPerRealSecond;
         if (Now.TotalMinutes != minuteBeforeFrame)
