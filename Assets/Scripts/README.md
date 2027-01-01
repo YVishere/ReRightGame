@@ -14,8 +14,16 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Delegates update calls to appropriate controllers based on current state
 - Handles transitions between free exploration and conversation modes
 - Integrates with DialogManager for seamless UI state management
-- **Required Component**: Must have AuthManager component attached for IPC authentication
+- **Required Component**: Must have AuthManager component attached for IPC authentication (TCP path only)
 - Coordinates with AuthManager for secure AI server communication
+
+### constData.cs
+**Game-side compile-time constants.** Every LLM engine constant now lives in `LLMEngine/Config/LLMConstData.cs`.
+- `_tcp` (`const bool`, default `false`): `false` = llama.cpp in-process via the `LLMEngine` assembly; `true` = legacy Python TCP server
+- `_NPC_PROFILE_PROMPT_FORMAT` (`const string`, `"Your name is {0}. {1}"`): how `NPCProfile.BuildSystemPrompt()` joins the NPC's name and persona
+- `_NPC_CONVERSATION_OPENER` (`const string`, `"Hello"`): first player line sent on the TCP path only. The llama.cpp path lets the NPC open the conversation itself (`openConversationWithContext`)
+- Because `_tcp` is `const`, the compiler dead-code-eliminates the inactive branch — zero runtime overhead
+- **Rename note**: Previously named `USING_TCP`; renamed to `_tcp` for consistency
 
 ### GameLayers.cs
 **Unity layer management system** providing centralized access to collision layers.
@@ -25,12 +33,12 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Critical for movement validation and interaction detection
 
 ### Hasher.cs
-**Connection management system** for AI NPC network connections.
-- Maintains hash table mapping NPC GUIDs to TCP connections (`Dictionary<GUID, ConnectionInfo>`)
+**TCP connection management system** for AI NPC network connections (legacy `_tcp` path).
+- Maintains hash table mapping NPC ids to TCP connections (`Dictionary<Guid, ConnectionInfo>`, `System.Guid` since `UnityEditor.GUID` is editor-only)
+- Only used when `constData._tcp = true`; the llama.cpp path keeps contexts inside the `LLMEngine` assembly
 - Singleton pattern for global connection access
 - Handles connection lifecycle management and cleanup
 - Provides connection validation and retrieval methods
-- Essential for multi-NPC AI communication architecture
 
 ### ConnectionInfo.cs
 **Network connection wrapper** encapsulating TCP client and stream management.
@@ -86,12 +94,13 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Physics-based game mechanics
 
 ### `/ServerFiles`
-**Network communication layer** for Unity-Python integration with mandatory IPC authentication.
+**Network communication layer** for Unity-Python integration with mandatory IPC authentication. Used only when `constData._tcp = true`.
 - Socket client implementation for AI communication with token-based authentication
 - Connection management and request handling with authentication handshakes
 - Protocol definition for AI service communication with session validation
 - **Authentication Required**: All connections must authenticate via AuthManager IPC system
 - Supports secure multi-NPC concurrent connections with individual session tokens
+- **Legacy path**: Primary inference now handled by `/LLMEngine` via LLamaSharp
 
 ### `/ServerFiles-API`
 **Extended API communication** for additional server functionality.
@@ -99,16 +108,32 @@ The game operates on a client-server architecture where Unity (C#) handles game 
 - Extended server communication protocols
 - Additional network service integrations
 
+### `/UI`
+**Heads-up display** built in code at runtime.
+- `GameClockDisplay.cs`: top-right game clock box on the `Canvas`, using the dialog font and box sprite; see `UI/README.md`
+
+### `/GameState` (separate assembly: `GameState.asmdef`)
+**Game-wide state objects** with no UI.
+- `GameClock.cs`: `GameClock` MonoBehaviour (in-game clock at second precision, `Now`, `OnGameMinutePassed`) and the `GameTimestamp` value type (`ToMinutePrecisionString()` for a future UI)
+- Referenced by `LLMEngine` for timestamps; see `GameState/README.md`
+
+### `/LLMEngine` (separate assembly: `LLMEngine.asmdef`)
+**In-process LLM engine** using LLamaSharp (llama.cpp). Active when `constData._tcp = false` (default). Formerly `/UnityAIScripts`.
+- Game code uses only the public API: `UnityLLM.Instance` (`LLMEngine_intf`), `NPCRequest`, `NPCReply`, `LLMEngineException` / `LLMFailure`, and `LLMConstData`
+- `Backend/`: `UnityLLM` (model load, inference) and `LLamaNativeBackendLoader` (CUDA first, explicit logged CPU fallback)
+- `Context/`, `Memory/`: internal per-NPC state, prompt building and L1/L2/L3 memory
+- `Editor/` (`LLMEngine.Editor.asmdef`): `LLamaBackendSetup` plugin fixer and `LLamaCpuBackendBuildCopier` post-build step
+- See `LLMEngine/README.md`
+
 ### `/UnityEngineHelper`
 **Unity Editor integration utilities** for development workflow enhancement.
 - Domain reload management and resource cleanup
 - Editor-specific development tools and utilities
 - Development-time workflow support and debugging tools
-- **DomainReloadHelper**: Prevents editor hanging during assembly reloads by managing IPC and network resource cleanup
+- **DomainReloadHelper**: Prevents editor hanging during assembly reloads by managing IPC and network resource cleanup; TCP cleanup only runs when `constData._tcp = true`
+- `LLamaBackendSetup` moved to `/LLMEngine/Editor`
 
 ## Technical Design Patterns
-
-### Singleton Pattern
 Multiple systems use singleton pattern for global access:
 - `GameLayers` for collision layer management
 - `Hasher` for connection management

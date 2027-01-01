@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>ReRightTests</RootNamespace>
+    <AssemblyName>ReRightTests</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>CS0649</NoWarn>
+    <AssetsFolder>$(MSBuildThisFileDirectory)..\Assets</AssetsFolder>
+    <PackagesFolder>$(AssetsFolder)\Packages</PackagesFolder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="UnityShim\**\*.cs;Harness\**\*.cs;Suites\**\*.cs" />
+    <Compile Include="$(AssetsFolder)\Scripts\LLMEngine\**\*.cs" Exclude="$(AssetsFolder)\Scripts\LLMEngine\Editor\**" Link="Engine\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(AssetsFolder)\Scripts\GameState\GameClock.cs" Link="GameState\GameClock.cs" />
+    <Compile Include="$(AssetsFolder)\Scripts\GameState\PersistentId.cs" Link="GameState\PersistentId.cs" />
+    <Compile Include="$(AssetsFolder)\Scripts\GameState\Saves\**\*.cs" Link="GameState\Saves\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(AssetsFolder)\Scripts\NPC\NPCProfile.cs" Link="Game\NPCProfile.cs" />
+    <Compile Include="$(AssetsFolder)\Scripts\constData.cs" Link="Game\constData.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="LLamaSharp"><HintPath>$(PackagesFolder)\LLamaSharp.1.1.2\lib\netstandard2.0\LLamaSharp.dll</HintPath></Reference>
+    <Reference Include="CommunityToolkit.HighPerformance"><HintPath>$(PackagesFolder)\CommunityToolkit.HighPerformance.8.4.2\lib\netstandard2.1\CommunityToolkit.HighPerformance.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Bcl.AsyncInterfaces"><HintPath>$(PackagesFolder)\Microsoft.Bcl.AsyncInterfaces.11.0.1\lib\netstandard2.1\Microsoft.Bcl.AsyncInterfaces.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Extensions.AI.Abstractions"><HintPath>$(PackagesFolder)\Microsoft.Extensions.AI.Abstractions.11.1.0\lib\netstandard2.0\Microsoft.Extensions.AI.Abstractions.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Extensions.Logging.Abstractions"><HintPath>$(PackagesFolder)\Microsoft.Extensions.Logging.Abstractions.11.0.1\lib\netstandard2.0\Microsoft.Extensions.Logging.Abstractions.dll</HintPath></Reference>
+    <Reference Include="System.Linq.Async"><HintPath>$(PackagesFolder)\System.Linq.Async.7.0.1\lib\netstandard2.1\System.Linq.Async.dll</HintPath></Reference>
+    <Reference Include="System.Numerics.Tensors"><HintPath>$(PackagesFolder)\System.Numerics.Tensors.11.0.1\lib\netstandard2.0\System.Numerics.Tensors.dll</HintPath></Reference>
+  </ItemGroup>
+
+</Project>

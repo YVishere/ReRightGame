@@ -4,7 +4,7 @@ This directory contains the comprehensive NPC system that powers both traditiona
 
 ## Architecture Overview
 
-The NPC system implements a modular character architecture where NPCs can operate in two modes: traditional scripted behavior or AI-enhanced dynamic personalities. AI NPCs establish individual network connections to a Python LLM server, enabling unique personality-driven conversations.
+The NPC system implements a modular character architecture where NPCs can operate in two modes: traditional scripted behavior or AI-enhanced dynamic personalities. AI NPCs create a per-NPC context through `UnityLLM.Instance.CreateNPCContext()` on startup (llama.cpp path, `LLMEngine` assembly), or establish individual TCP connections to the Python LLM server (legacy TCP path). The active path is controlled by `constData._tcp`.
 
 ## Core Components
 
@@ -16,15 +16,30 @@ The NPC system implements a modular character architecture where NPCs can operat
   - State-driven behavior with smooth transitions
   - Timer-based pattern cycling for natural movement
 - **Technical Details**:
-  - GUID-based unique identification for AI connection management
+  - `System.Guid npcID`, parsed in `Awake()` from the serialized `persistentId` and claimed in `PersistentIdRegistry`, so it is the same every run and can key save files. It is used for AI context and connection management.
+    - **Editor:** an NPC in a scene with an empty id gets a new GUID on validation (undoable, marks the scene dirty; save the scene). Prefab assets and Prefab Mode are skipped so instances don't share one.
+    - **Context menu "Regenerate persistent id":** for a duplicated NPC. It logs a warning, because old saves no longer recognise the NPC.
+    - **Errors at Play:** an empty or malformed id, or two NPCs with the same id, throws in `Awake` naming the NPC(s).
+    - **`AssignPersistentId(Guid)`:** for spawning from data (#19). Call it on an inactive instance before activating it; it throws once the NPC has woken up.
+    - **`OnDestroy`** releases the id.
   - Event system for interaction notifications (`OnNPCInteractStart`, `OnNPCInteractEnd`)
   - Integration with `CharacterMove` for shared movement mechanics
   - Collision-aware interaction validation through `InteractManager` components
 - **AI Integration**:
   - Automatic AI detection via Unity tags (`NPC_AI`)
-  - Async TCP connection establishment for AI communication
+  - `profile` (inspector, `NPCProfile` asset): required for AI NPCs; `Start()` throws `InvalidOperationException` naming the GameObject if it is empty. Exposed read-only as `Profile` for later systems (zones, spawning)
+  - `npcPersonality` field captures the system prompt from `LLM_NPCController.generatePersonality(profile)`
+  - **llama.cpp path** (`_tcp = false`): calls `UnityLLM.Instance.CreateNPCContext(npcID, profile.DisplayName, npcPersonality, NPCMemoryTrait.FromGameMinutes(profile.MemoryHalfLifeGameMinutes))` on `Start()` and `UnityLLM.Instance.CloseNPCContext(npcID)` on `OnDestroy()`; engine failures throw `LLMEngineException` instead of being skipped
+  - `Interact()` on an AI NPC starts `DialogManager.OpenAIDialog`, which asks `LLM_NPCController.getOpeningLine` → `UnityLLM.Instance.openConversationWithContext(new NPCOpeningRequest(npcID, GameClock.Instance.Now))`. The NPC speaks first from a stage direction (no fake player "Hello"):
+    - never talked → introduces itself
+    - back within one half-life → the NPC's last line is shown again, no model call
+    - a generated opening the player has not answered is shown again unchanged, no model call
+    - back after one half-life → greets from the admin model's summary; later stages greet vaguely or as a stranger
+    - the opening line does not reset the memory timer; only a player message does
+  - On the TCP path `getOpeningLine` still sends `constData._NPC_CONVERSATION_OPENER` through `getDialog`
+    - TCP path always greets
+  - **TCP path** (`_tcp = true`): async TCP connection establishment via `ServerSocketC`; connection stored in `Hasher` by GUID
   - Dynamic dialog generation through `LLM_NPCController`
-  - Connection lifecycle management with proper cleanup
 - **Movement Patterns**:
   - Configurable waypoint-based walking patterns
   - Timer-controlled movement intervals for natural behavior
@@ -33,21 +48,28 @@ The NPC system implements a modular character architecture where NPCs can operat
 
 ### LLM_NPCController.cs
 **AI integration controller** managing LLM communication and response generation.
-- **Purpose**: Singleton service coordinating AI personality and conversation generation
+- **Purpose**: Singleton service coordinating AI personality and conversation generation. It holds no per-NPC state; every call carries the `npcID`
+- **Scene setup**: exactly **one** in the scene, on a shared object (for example GameController), not on each NPC
+  - `Instance` throws `InvalidOperationException` if none has woken up
+  - `Awake` throws if a second copy wakes up, naming both GameObjects
+  - `OnDestroy` clears the singleton only if it is this copy
 - **Technical Details**:
-  - Conversation context formatting for LLM prompting
-  - Async communication with Python LLM server
-  - Error handling and connection validation
+  - Dispatches on `constData._tcp` to select inference path
+  - Async communication with correct backend
+  - No local try/catch: exceptions propagate to `DialogManager`, which logs them and closes the dialog
   - Dialog history management for context-aware responses
 - **Conversation Management**:
-  - Context reformation: combines user input with conversation history
-  - Role-based dialog formatting (Player/NPC turn tracking)
-  - Personality generation for unique NPC characteristics
-  - Integration with socket communication layer
-- **Protocol Design**:
-  - Structured prompting with context and invocation separation
-  - Error propagation for network communication failures
-  - Connection state validation before requests
+  - **llama.cpp path**: `getDialog(userSpeech, npcID, userMessage)` (userMessage required) builds `new NPCRequest(npcID, userMessage, GameClock.Instance.Now)` and returns `(await UnityLLM.Instance.talk2LLMWithContext(request)).Text`; history and memory live inside the engine
+  - **TCP path**: formats request as `Invoke:::prompt:::Context:::history` via `reformatDialog()`; sends via `ServerSocketC.NPCRequest()` using the NPC's `TcpClient` from `Hasher`
+  - `generatePersonality(NPCProfile profile)` returns `profile.BuildSystemPrompt()`; a null profile throws `ArgumentNullException`
+
+### NPCProfile.cs
+**ScriptableObject holding one character's authored data.** Create with *Assets > Create > ReRight > NPC Profile*; assets live in `Assets/Data/NPCProfiles/`.
+- `displayName`, `persona` (multi-line), `memoryHalfLifeGameMinutes` (inspector minimum 1, no preset value)
+- `Validate()` throws `InvalidOperationException` naming the asset when the name or persona is blank or the half-life is not positive
+- `BuildSystemPrompt()` validates, then formats `constData._NPC_PROFILE_PROMPT_FORMAT` (`"Your name is {0}. {1}"`) with the name and persona
+- One asset can be shared by several NPCs (same character type); each NPC still gets its own engine context and memory
+- Current profiles: `NPCProfile_Mira` (static NPC `npc_1`, half-life 240 game minutes) and `NPCProfile_Tobin` (patrolling NPC `npc_2`, half-life 30)
 
 ### Interactable_intf.cs
 **Interaction interface** defining the contract for interactive game objects.
@@ -77,12 +99,16 @@ The NPC system implements a modular character architecture where NPCs can operat
 ## Technical Implementation
 
 ### AI NPC Lifecycle
-1. **Initialization**: GUID generation and component setup
-2. **AI Detection**: Tag-based AI capability detection
-3. **Connection Establishment**: Async TCP connection to Python server
-4. **Personality Generation**: LLM-based character personality creation
-5. **Conversation Management**: Context-aware dialog generation
-6. **Cleanup**: Connection termination on object destruction
+1. **Initialization**: GUID generation and component setup in `Awake()`
+2. **AI Detection**: Tag-based AI capability detection (`NPC_AI`)
+3. **Personality Generation**: `LLM_NPCController.generatePersonality(profile)` builds the system prompt from the `NPCProfile`; stored in `npcPersonality`
+4. **Context Registration**:
+   - `_tcp = false`: `UnityLLM.CreateNPCContext(npcID, profile.DisplayName, npcPersonality, memory trait from the profile)` → `UnityLLMContextHasher.HashNPC()`
+   - `_tcp = true`: async TCP connection → `Hasher.HashNPC()`
+5. **Conversation Management**: Context-aware dialog generation via `LLM_NPCController.getDialog()`
+6. **Cleanup**:
+   - `_tcp = false`: `ctx.Close()` in `OnDestroy()`
+   - `_tcp = true`: `stopRetrying = true` in `OnDestroy()`
 
 ### Interaction System
 - **Proximity Detection**: InteractManager components detect player presence

@@ -18,6 +18,24 @@ public class GameController : MonoBehaviour{
                 state = GameState.freeRoam;
             }
         };
+
+        if (!constData._tcp){
+#pragma warning disable CS0162
+            GameClock.Instance.OnGameMinutePassed += decayNPCMemories;
+#pragma warning restore CS0162
+        }
+    }
+
+    private void OnDestroy(){
+        if (!constData._tcp){
+#pragma warning disable CS0162
+            GameClock.Instance.OnGameMinutePassed -= decayNPCMemories;
+#pragma warning restore CS0162
+        }
+    }
+
+    private void decayNPCMemories(GameTimestamp now){
+        UnityLLM.Instance.ApplyMemoryDecay(now);
     }
     private void Update(){
         if (state == GameState.freeRoam){

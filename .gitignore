@@ -1,6 +1,7 @@
 *
 
 !.gitignore
+!ignore.conf
 !*.md
 
 !Packages/
@@ -11,6 +12,9 @@
 !Assets/Scripts/
 !Assets/Scripts/**
 
+!Assets/Scenes/
+!Assets/Scenes/**
+
 !Assets/Art/
 !Assets/Art/**
 
@@ -20,9 +24,21 @@
 !Assets/Animation/
 !Assets/Animation/**
 
+!Assets/StreamingAssets/
+!Assets/StreamingAssets/Models/
+
 !PythonFiles/
 !PythonFiles/**
 
+!Tests/
+!Tests/**
+Tests/bin/
+Tests/obj/
+Tests/TestResults/
+
 __pycache__/
 
-*.meta
+!Assets/Data/
+!Assets/Data/**
+
+!*.meta

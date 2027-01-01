@@ -8,6 +8,8 @@ The UnityEngineHelper system provides editor-specific functionality that enhance
 
 ## Core Components
 
+> `LLamaBackendSetup.cs` moved to `Assets/Scripts/LLMEngine/Editor/` on 2026-12-23 as part of the LLM engine module; see `LLMEngine/README.md`.
+
 ### DomainReloadHelper.cs
 **Unity Editor domain reload management utility** ensuring proper cleanup during assembly reloads.
 - **Purpose**: Manages resource cleanup during Unity's domain reload process to prevent hanging and resource leaks

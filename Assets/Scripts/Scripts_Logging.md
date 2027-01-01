@@ -71,4 +71,46 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 <!-- Agentic models: Add your logging entries below this line -->
 
+## 2026-07-16 - GitHub Copilot (Claude Sonnet 4.6) - LLamaSharp Backend Plugin Conflict Fix
+**Component**: UnityEngineHelper/LLamaBackendSetup.cs (NEW)
+**Observation**: NuGetForUnity installs `LLamaSharp.Backend.Cpu` as a transitive dependency of `LLamaSharp.Backend.Cuda12`, causing "Multiple plugins with same name" errors across four AVX subdirectories. Created `LLamaBackendSetup.cs` to automate the fix on every domain reload.
+**Impact**:
+- Eliminates all duplicate-plugin errors from the LLamaSharp multi-AVX Cpu backend
+- Copies missing `ggml-cpu.dll` into the active CUDA12 backend's native folder automatically
+- No manual folder deletion or DLL copying required after NuGet restores
+- Fix is persistent in version control via committed `.meta` files
+**Recommendations**:
+- Commit `.meta` files from `Assets/Packages/LLamaSharp.Backend.Cpu*/` to lock in the disabled-plugin state
+- Run **Tools/Fix LLamaSharp Backend Plugins** after any NuGet restore that regenerates `.meta` files
+
+---
+
 ```
+
+## 2026-12-23 - Claude Code (Opus 5.5) - LLMEngine module + build blockers (#14/#15)
+
+### Component: constData.cs, Hasher.cs, folder layout
+**Changes Made**:
+- `UnityAIScripts/` renamed to `LLMEngine/` (own `LLMEngine.asmdef`, subfolders API/Config/Backend/Context/Memory/Editor). `UnityEngineHelper/LLamaBackendSetup.cs` moved to `LLMEngine/Editor/`. Untracked `.meta` files moved alongside to preserve script GUIDs.
+- `constData` reduced to `_tcp` and `_NPC_CONVERSATION_OPENER`; every engine constant moved to `LLMEngine/Config/LLMConstData.cs` with unchanged names.
+- `Hasher.cs`: `UnityEditor.GUID` → `System.Guid`, `using UnityEditor;` removed.
+
+**Impact**: Assembly-CSharp no longer depends on `UnityEditor` outside `#if UNITY_EDITOR`; the engine compiles as a separate assembly that game code reaches only through its public API.
+
+**Recommendations**: Compile in Unity and run a Windows x64 build to confirm #14 is closed.
+
+## 2026-12-23 - Claude Code (Opus 5.5) - GameState folder + GameController memory sweep
+
+### Component: GameState/ (NEW), GameController.cs
+**Changes Made**:
+- New `Assets/Scripts/GameState/` assembly with `GameClock.cs` (`GameClock` + `GameTimestamp`), README and logging file.
+- `GameController` subscribes to `GameClock.OnGameMinutePassed` (llama path only) and calls `UnityLLM.Instance.ApplyMemoryDecay(now)`; unsubscribes in `OnDestroy`.
+
+**Impact**: The LLM engine's #7 lifecycle sweep runs once per game minute.
+
+**Recommendations**: A `GameClock` component must be added to the scene; `GameClock.Instance` throws otherwise.
+
+## 2026-12-24 - Claude Code (Opus 5.5) - constData profile prompt format
+
+### Component: constData.cs
+**Changes Made**: Removed `_NPC_DEFAULT_MEMORY_HALF_LIFE_GAME_MINUTES` (half-life now lives in each `NPCProfile`); added `_NPC_PROFILE_PROMPT_FORMAT`.

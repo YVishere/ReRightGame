@@ -3,7 +3,6 @@ using System.Collections;
 using System.Threading.Tasks;
 using TMPro;
 using Unity.VisualScripting;
-using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -23,6 +22,7 @@ public class DialogManager : MonoBehaviour
     int currentLine = 0;
     bool isTyping;
     Dialog currentDialog; 
+    Guid currentNpcID;
     Action onFinishSpeaking;
 
     private bool isAI = false;
@@ -30,18 +30,14 @@ public class DialogManager : MonoBehaviour
     public bool isShowing { get; private set; }
     private void Awake(){
         Instance = this;
+        userInput.characterLimit = LLMConstData._USER_LLM_INPUT_CHAR_LIM;
     }
 
     public void HandleUpdate(){
         if (isAI){
             if (Input.GetKeyDown(KeyCode.Return) && !isTyping){
                 if (userInput.text == ""){
-                    currentLine = 0;
-                    dialogBox.SetActive(false);
-                    userInput.gameObject.SetActive(false);
-                    isShowing = false;
-                    onFinishSpeaking?.Invoke();
-                    OnCloseDialog?.Invoke();
+                    closeDialog();
                 }
             }
             return;
@@ -49,20 +45,24 @@ public class DialogManager : MonoBehaviour
         if ((Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Return)) && !isTyping){
             ++currentLine;
             if (currentLine < currentDialog.Lines.Count){
-                StartCoroutine(TypeDialog(currentDialog.Lines[currentLine], false));
+                StartCoroutine(TypeDialog(currentDialog.Lines[currentLine], false, currentNpcID));
             }
             else{
-                currentLine = 0;
-                dialogBox.SetActive(false);
-                userInput.gameObject.SetActive(false);
-                isShowing = false;
-                onFinishSpeaking?.Invoke();
-                OnCloseDialog?.Invoke();
+                closeDialog();
             }
         }
     }
 
-    private IEnumerator waitForDialog(Task<string> asyncFunc,Action<string> callback){
+    private void closeDialog(){
+        currentLine = 0;
+        dialogBox.SetActive(false);
+        userInput.gameObject.SetActive(false);
+        isShowing = false;
+        onFinishSpeaking?.Invoke();
+        OnCloseDialog?.Invoke();
+    }
+
+    private IEnumerator waitForDialog(Task<string> asyncFunc, Action<string> onSuccess, Action<Exception> onFailure){
         while (!asyncFunc.IsCompleted){
             dialogText.text = "...";
             yield return null;
@@ -70,18 +70,22 @@ public class DialogManager : MonoBehaviour
 
         userInput.text = "";
         if (asyncFunc.IsFaulted){
-            Debug.LogError(asyncFunc.Exception);
+            onFailure(asyncFunc.Exception.GetBaseException());
+        }
+        else if (asyncFunc.IsCanceled){
+            onFailure(new TaskCanceledException(asyncFunc));
         }
         else{
-            callback(asyncFunc.Result);
+            try{
+                onSuccess(asyncFunc.Result);
+            }
+            catch (Exception e){
+                onFailure(e);
+            }
         }
     }
 
-    public IEnumerator ShowDialog(Dialog dialog, GUID npcID, Action onFinish = null, bool isAi = false){
-
-        //Wait a frame
-        yield return new WaitForEndOfFrame();
-
+    private void openDialogBox(Dialog dialog, Guid npcID, Action onFinish, bool isAi){
         onFinishSpeaking = onFinish;
 
         isAI = isAi;
@@ -94,12 +98,56 @@ public class DialogManager : MonoBehaviour
         }
 
         currentDialog = dialog;
+        currentNpcID = npcID;
+    }
+
+    private static void rememberAIReply(Dialog dialog, string reply){
+        if (constData._tcp){
+#pragma warning disable CS0162
+            dialog.append(reply);
+#pragma warning restore CS0162
+        }
+        dialog.replaceFirst(reply);
+    }
+
+    private static void rememberPlayerMessage(Dialog dialog, string playerMessage){
+        if (constData._tcp){
+#pragma warning disable CS0162
+            dialog.append(playerMessage);
+#pragma warning restore CS0162
+        }
+    }
+
+    public IEnumerator OpenAIDialog(Dialog dialog, Guid npcID, Action onFinish){
+        yield return new WaitForEndOfFrame();
+        openDialogBox(dialog, npcID, onFinish, true);
+
+        Exception openingFailure = null;
+        yield return StartCoroutine(waitForDialog(LLM_NPCController.Instance.getOpeningLine(dialog.Lines, npcID),
+            (result) => rememberAIReply(dialog, result),
+            (failure) => openingFailure = failure));
+        if (openingFailure != null){
+            Debug.LogException(openingFailure);
+            closeDialog();
+            yield break;
+        }
+        StartCoroutine(TypeDialog(dialog.Lines[0], true, npcID, onFinish, dialog));
+    }
+
+    public IEnumerator ShowDialog(Dialog dialog, Guid npcID, Action onFinish = null, bool isAi = false, string userMessage = null){
+        yield return new WaitForEndOfFrame();
+        openDialogBox(dialog, npcID, onFinish, isAi);
+
         if (isAi){
-            yield return StartCoroutine(waitForDialog(LLM_NPCController.Instance.getDialog(dialog.Lines, npcID),
-                (result) => {
-                    dialog.append(result);
-                    dialog.replaceFirst(result); //Replace the first line with the AI response in accordance with displaying algorithm
-                }));
+            Exception dialogFailure = null;
+            yield return StartCoroutine(waitForDialog(LLM_NPCController.Instance.getDialog(dialog.Lines, npcID, userMessage),
+                (result) => rememberAIReply(dialog, result),
+                (failure) => dialogFailure = failure));
+            if (dialogFailure != null){
+                Debug.LogException(dialogFailure);
+                closeDialog();
+                yield break;
+            }
         }
         StartCoroutine(TypeDialog(dialog.Lines[0], isAi, npcID, onFinish, dialog));
     }
@@ -114,7 +162,7 @@ public class DialogManager : MonoBehaviour
         }
     }
 
-    public IEnumerator TypeDialog(string dialog, bool isAi, GUID npcID = default, Action onFinish = null, Dialog dialogObj = null){
+    public IEnumerator TypeDialog(string dialog, bool isAi, Guid npcID, Action onFinish = null, Dialog dialogObj = null){
         isTyping = true;
         clearInputField();
         dialogText.text = "";
@@ -134,18 +182,12 @@ public class DialogManager : MonoBehaviour
             
             // Check if user input is empty or whitespace - end dialog if so
             if (string.IsNullOrEmpty(userText.Trim())){
-                // End dialog instead of continuing with empty input
-                currentLine = 0;
-                dialogBox.SetActive(false);
-                userInput.gameObject.SetActive(false);
-                isShowing = false;
-                onFinish?.Invoke();
-                OnCloseDialog?.Invoke();
-                yield break; // Exit without recursion to prevent empty string backend calls
+                closeDialog();
+                yield break;
             }
             
-            dialogObj.append(userText); //Stacking user text
-            yield return StartCoroutine(ShowDialog(dialogObj, npcID, onFinish, isAi));
+            rememberPlayerMessage(dialogObj, userText);
+            yield return StartCoroutine(ShowDialog(dialogObj, npcID, onFinish, isAi, userText));
         }
     }
 }
