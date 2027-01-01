@@ -119,7 +119,7 @@ namespace ReRightTests.Harness
             Console.WriteLine("== unit suite (no model) ==");
             report.AppendLine("## Unit suite").AppendLine();
             int passed = 0, failed = 0;
-            foreach (UnitTest test in UnitTests.All().Concat(SaveTests.All()).Where(t => Selected(options, t.Name)))
+            foreach (UnitTest test in UnitTests.All().Concat(SaveTests.All()).Concat(AdminTests.All()).Where(t => Selected(options, t.Name)))
             {
                 string failure = null;
                 try

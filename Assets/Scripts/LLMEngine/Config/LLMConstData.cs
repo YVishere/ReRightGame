@@ -47,6 +47,7 @@ public static class LLMConstData
     public const int _LLM_ADMIN_CPU_THREADS = 4;
 
     public const int _LLM_SUMMARY_MAX_WORDS = 60;
+    public const int _LLM_SUMMARY_MAX_CHARS = 420;
     public const float _LLM_SUMMARY_TEMPERATURE = 0.2f;
     public const float _LLM_SUMMARY_RETRY_TEMPERATURE = 0.6f;
     public const float _LLM_SUMMARY_REPEAT_PENALTY = 1.0f;

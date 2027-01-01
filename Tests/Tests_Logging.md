@@ -11,6 +11,27 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2027-01-01 - Claude Code (Opus 5.5) - Admin JSON framework tests
+
+**Component:** Suites/AdminTests.cs (NEW), Suites/UnitTests.cs, Harness/Program.cs
+
+**Changes Made:**
+- `AdminTests` joins the unit suite. It covers:
+  - envelope round trips and strict parsing (bad GUID, unknown field, non-object arguments or result, blank tool, result from another tool);
+  - the exact GBNF of the notes grammar and its token budget;
+  - grammar builder rules (field order and commas, duplicate or invalid names, zero cap);
+  - strict reading of the model's notes JSON and trimming at the cap;
+  - the job queue (in order, never two at once, a failing job doesn't block the next, pending count drains);
+  - completions without a grammar are rejected.
+- The summarize arguments test now also rejects an unknown argument and an unknown speaker.
+
+**Impact:**
+- Unit suite 45/45.
+- The four summary scenarios pass 3/3 each with Qwen3.5-4B on the GPU, which shows llama.cpp accepts the generated grammar.
+- The first test run caught an `ObjectDisposedException` in `AdminJsonReader.ParseObject`'s error path (it read the document after disposing it); fixed.
+
+**Recommendations:** Add an LLM scenario for `create_npc_profile` when it lands.
+
 ## 2027-01-01 - Claude Code (Opus 5.5) - Save tests follow the single npcs.json roster
 
 **Component:** Suites/SaveTests.cs
