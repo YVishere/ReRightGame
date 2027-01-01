@@ -39,16 +39,22 @@ This directory holds game-wide state that other systems read, compiled as its ow
 **Per-save-slot JSON files.** Plain .NET, no Unity calls: the game passes the root folder in (intended: `Application.persistentDataPath/saves`).
 
 ```
-<root>/<slot>/world.json             format_version, created_utc, game_time_seconds
-<root>/<slot>/npcs/<npc-guid>.json   format_version, id, display_name, persona, memory_half_life_game_minutes
+<root>/<slot>/world.json   format_version, created_utc, game_time_seconds
+<root>/<slot>/npcs.json    format_version, npcs: [ { id, display_name, persona, memory_half_life_game_minutes }, ... ]
 ```
+
+A slot is always two files, however many NPCs it holds. `npcs.json` is read once when the slot opens and kept in memory. Every save rewrites the whole file, ordered by id so diffs stay stable. Profiles are about 1 KB each, so even a few hundred NPCs make a file well under a megabyte.
 
 - **`SaveStore(rootPath)`**: the root must be absolute.
   - `CreateNewGame(slot, createdUtc, startsAt)` throws if the slot folder already exists.
   - `Continue(slot)` throws if it does not exist.
   - `SlotExists`, `SlotNames()` (only folders with a `world.json`).
   - Slot names: letters, digits, `-`, `_`, at most 40 characters.
-- **`SaveSlot`**: `World`, `SaveWorld(WorldSave)`, `HasNpc(id)`, `LoadNpc(id)` (throws `SaveDataException` if the slot has no record), `SaveNpc(NpcSave)` (overwrites that NPC's record), `NpcIds()`.
+- **`SaveSlot`**:
+  - `World`, `SaveWorld(WorldSave)`.
+  - `HasNpc(id)`, `LoadNpc(id)` (throws `SaveDataException` if the slot has no record), `NpcIds()`: served from the roster loaded at open.
+  - `SaveNpc(NpcSave)` adds or replaces one record and rewrites `npcs.json`.
+  - `SaveNpcs(npcs)` does the same for a batch in one write (use it at new game). An empty batch, a null entry or the same id twice throws `ArgumentException` and changes nothing.
 - **`WorldSave(createdUtc, gameTime)`**: creation time must be UTC; `At(gameTime)` returns a copy at a new game time.
 - **`NpcSave(id, displayName, persona, memoryHalfLifeGameMinutes)`**: the profile record #23 will fill; validates like `NPCProfile.Validate`.
 - **Reading is strict** (`SaveJson`). Each of these throws `SaveDataException` with the file path:
@@ -56,7 +62,9 @@ This directory holds game-wide state that other systems read, compiled as its ow
   - a negative or zero number where it must be positive;
   - a format version other than this build's;
   - a non-UTC timestamp;
-  - an NPC file holding another NPC's id, an NPC file not named by a GUID, or malformed JSON.
+  - two NPC records with the same id, an NPC record that is not a JSON object, or malformed JSON.
+
+  Errors inside the roster start with `NPC record <index>:` so the broken entry can be found (`SaveDataException.Reason` holds the message without the path).
 
   Nothing is defaulted.
 - **Writing is atomic**: each file is written to `<file>.partial`, then swapped in with `File.Replace`/`File.Move`, so a crash mid-write leaves the previous file intact.

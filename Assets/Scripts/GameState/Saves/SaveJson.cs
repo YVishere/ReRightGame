@@ -104,6 +104,8 @@ internal static class SaveJson
         return moment;
     }
 
+    internal static JsonElement Array(JsonElement root, string path, string name) => Property(root, path, name, JsonValueKind.Array);
+
     internal static string UtcText(DateTime moment) => moment.ToString("O", CultureInfo.InvariantCulture);
 
     private static JsonElement Property(JsonElement root, string path, string name, JsonValueKind kind)

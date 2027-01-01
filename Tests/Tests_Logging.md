@@ -11,6 +11,21 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2027-01-01 - Claude Code (Opus 5.5) - Save tests follow the single npcs.json roster
+
+**Component:** Suites/SaveTests.cs
+
+**Changes Made:**
+- New test `save_npcs_batch_writes_one_roster_and_rejects_bad_batches`:
+  - 300 NPCs saved in one batch load back as a two-file slot.
+  - A duplicate, null or empty batch throws and leaves the file and the loaded roster untouched.
+- The round-trip test checks that the slot is exactly `npcs.json` + `world.json`. The overwrite test also checks the result on disk.
+- The tamper test now edits `npcs.json` and expects the error from `Continue`: duplicate ids, a renamed `npcs` list, a non-object entry, an object instead of a list, a missing roster file, and `NPC record <index>:` prefixes. The "another NPC's id" and "file not named by a GUID" cases no longer apply and were dropped.
+
+**Impact:** Unit suite 38/38.
+
+**Recommendations:** None.
+
 ## 2027-01-01 - Claude Code (Opus 5.5) - Save store and persistent id tests (#24)
 
 **Component:** Suites/SaveTests.cs, Harness/Program.cs, ReRightTests.csproj

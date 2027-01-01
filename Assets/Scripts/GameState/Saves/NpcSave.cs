@@ -3,8 +3,6 @@ using System.Text.Json;
 
 public sealed class NpcSave
 {
-    public const int FormatVersion = 1;
-
     public Guid Id { get; }
     public string DisplayName { get; }
     public string Persona { get; }
@@ -28,17 +26,17 @@ public sealed class NpcSave
 
     internal void WriteTo(Utf8JsonWriter writer)
     {
-        writer.WriteNumber("format_version", FormatVersion);
+        writer.WriteStartObject();
         writer.WriteString("id", Id.ToString("D"));
         writer.WriteString("display_name", DisplayName);
         writer.WriteString("persona", Persona);
         writer.WriteNumber("memory_half_life_game_minutes", MemoryHalfLifeGameMinutes);
+        writer.WriteEndObject();
     }
 
     internal static NpcSave ReadFrom(JsonElement root, string path)
     {
-        SaveJson.RequireExactProperties(root, path, "format_version", "id", "display_name", "persona", "memory_half_life_game_minutes");
-        SaveJson.RequireFormatVersion(root, path, FormatVersion);
+        SaveJson.RequireExactProperties(root, path, "id", "display_name", "persona", "memory_half_life_game_minutes");
         int halfLife = SaveJson.Int(root, path, "memory_half_life_game_minutes");
         if (halfLife <= 0)
             throw new SaveDataException(path, $"Save field memory_half_life_game_minutes must be positive, got {halfLife}.");

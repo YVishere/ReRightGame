@@ -11,6 +11,23 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2027-01-01 - Claude Code (Opus 5.5) - One NPC roster file per save slot
+
+**Component:** Saves/ (SaveSlot, NpcSave, NpcRosterFile NEW, SaveJson, SaveDataException)
+
+**Observation:** One `npcs/<guid>.json` per NPC would mean hundreds of small files once NPCs are generated at new game (user asked for fewer files).
+
+**Changes Made:**
+- All NPC records now live in one `npcs.json` per slot: `{format_version, npcs: [...]}`, ordered by id. The `npcs/` folder is gone.
+- `NpcRosterFile` reads and writes it. It rejects duplicate ids and non-object entries, and prefixes record errors with `NPC record <index>:`.
+- `SaveSlot` loads the roster once at open. `HasNpc`/`LoadNpc`/`NpcIds` read from memory. `SaveNpc` keeps its name. The new `SaveNpcs` writes a batch in one go, and a rejected batch leaves both the file and the in-memory roster unchanged.
+- The format version moved from each NPC record to the file. `SaveDataException.Reason` holds the message without the path.
+- Still format version 1: no save files existed yet.
+
+**Impact:** A slot is always two files. Unit suite 38/38 (new batch test with 300 NPCs; the tamper test now covers the roster file).
+
+**Recommendations:** Keep NPC memory (history, notes, facts) out of `npcs.json`. It changes every conversation and grows, so rewriting every profile each time would be wasteful. Store it in its own file(s), grouped by region once #19 has regions.
+
 ## 2027-01-01 - Claude Code (Opus 5.5) - Persistent ids and save store (#24)
 
 **Component:** PersistentId.cs, Saves/ (SaveStore, SaveSlot, WorldSave, NpcSave, SaveJson, SaveDataException)

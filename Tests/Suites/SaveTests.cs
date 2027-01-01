@@ -57,6 +57,7 @@ namespace ReRightTests.Suites
                 Check.Equal(mira.Persona, loaded.Persona, "persona with quotes, accents and a newline");
                 Check.Equal(240, loaded.MemoryHalfLifeGameMinutes, "half-life");
                 Check.True(Directory.GetFiles(root, "*.partial", SearchOption.AllDirectories).Length == 0, "no partial files left behind");
+                Check.Equal("npcs.json,world.json", string.Join(",", Directory.GetFiles(continued.FolderPath, "*", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(name => name, StringComparer.Ordinal)), "a slot is exactly two files however many NPCs it holds");
                 Check.Equal("dev", store.SlotNames().Single(), "slot listed");
             }));
 
@@ -68,6 +69,27 @@ namespace ReRightTests.Suites
                 slot.SaveNpc(new NpcSave(id, "Mira", "Second persona.", 120));
                 Check.Equal(1, slot.NpcIds().Count, "one record per NPC");
                 Check.Equal("Second persona.", slot.LoadNpc(id).Persona, "latest save wins");
+                Check.Equal("Second persona.", new SaveStore(root).Continue("dev").LoadNpc(id).Persona, "latest save wins on disk");
+            }));
+
+            yield return new UnitTest("save_npcs_batch_writes_one_roster_and_rejects_bad_batches", () => WithSaveRoot(root =>
+            {
+                SaveStore store = new SaveStore(root);
+                SaveSlot slot = store.CreateNewGame("dev", createdUtc, dayOneMorning);
+                List<NpcSave> village = Enumerable.Range(1, 300).Select(number => new NpcSave(Guid.NewGuid(), "Villager " + number, "You are villager number " + number + ".", 30 + number)).ToList();
+                slot.SaveNpcs(village);
+                SaveSlot continued = store.Continue("dev");
+                Check.Equal(300, continued.NpcIds().Count, "all 300 NPCs saved in one roster");
+                Check.Equal("Villager 123", continued.LoadNpc(village[122].Id).DisplayName, "any NPC found by id");
+                Check.Equal(2, Directory.GetFiles(slot.FolderPath, "*", SearchOption.AllDirectories).Length, "still two files");
+
+                string rosterBefore = File.ReadAllText(Path.Combine(slot.FolderPath, "npcs.json"));
+                NpcSave renamed = new NpcSave(village[0].Id, "Renamed", "Changed.", 60);
+                Check.Throws<ArgumentException>(() => slot.SaveNpcs(new[] { renamed, renamed }), "the same NPC twice in one batch");
+                Check.Throws<ArgumentException>(() => slot.SaveNpcs(new NpcSave[] { renamed, null }), "a null NPC in the batch");
+                Check.Throws<ArgumentException>(() => slot.SaveNpcs(new NpcSave[0]), "an empty batch");
+                Check.Equal(rosterBefore, File.ReadAllText(Path.Combine(slot.FolderPath, "npcs.json")), "a rejected batch leaves the file untouched");
+                Check.Equal("Villager 1", slot.LoadNpc(village[0].Id).DisplayName, "a rejected batch leaves the loaded roster untouched");
             }));
 
             yield return new UnitTest("save_slot_rules_are_enforced", () => WithSaveRoot(root =>
@@ -91,21 +113,28 @@ namespace ReRightTests.Suites
             {
                 SaveStore store = new SaveStore(root);
                 SaveSlot slot = store.CreateNewGame("dev", createdUtc, dayOneMorning);
-                Guid id = Guid.NewGuid();
-                slot.SaveNpc(new NpcSave(id, "Mira", "Persona.", 240));
-                string npcPath = Path.Combine(slot.FolderPath, "npcs", id.ToString("D") + ".json");
+                Guid miraId = Guid.NewGuid();
+                Guid tobinId = Guid.NewGuid();
+                slot.SaveNpcs(new[] { new NpcSave(miraId, "Mira", "Persona.", 240), new NpcSave(tobinId, "Tobin", "Persona.", 30) });
+                string rosterPath = Path.Combine(slot.FolderPath, "npcs.json");
                 string worldPath = Path.Combine(slot.FolderPath, "world.json");
-                string goodNpc = File.ReadAllText(npcPath);
+                string goodRoster = File.ReadAllText(rosterPath);
                 string goodWorld = File.ReadAllText(worldPath);
 
-                ExpectRejected(slot, id, npcPath, goodNpc.Replace("\"persona\"", "\"personality\""), "missing persona", "persona");
-                ExpectRejected(slot, id, npcPath, goodNpc.Replace("\"format_version\": 1", "\"format_version\": 2"), "newer format version", "version is 2");
-                ExpectRejected(slot, id, npcPath, goodNpc.Replace(": 240", ": \"240\""), "half-life written as text", "memory_half_life_game_minutes");
-                ExpectRejected(slot, id, npcPath, goodNpc.Replace(": 240", ": -5"), "negative half-life", "positive");
-                ExpectRejected(slot, id, npcPath, goodNpc.Replace("\"Mira\"", "\"  \""), "blank display name", "display_name");
-                ExpectRejected(slot, id, npcPath, goodNpc.Replace(id.ToString("D"), Guid.NewGuid().ToString("D")), "record of another NPC", "holds the record");
-                ExpectRejected(slot, id, npcPath, goodNpc.TrimEnd().TrimEnd('}'), "truncated file", "not valid JSON");
-                ExpectRejected(slot, id, npcPath, "[]", "array instead of object", "JSON object");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.Replace("\"persona\"", "\"personality\""), "missing persona", "NPC record 0: Save file is missing persona");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.Replace("\"format_version\": 1", "\"format_version\": 2"), "newer format version", "version is 2");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.Replace(": 240", ": \"240\""), "half-life written as text", "memory_half_life_game_minutes");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.Replace(": 240", ": -5"), "negative half-life", "positive");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.Replace("\"Mira\"", "\"  \""), "blank display name", "display_name");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.Replace(tobinId.ToString("D"), miraId.ToString("D")), "two records with one id", "repeats id");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.Replace("\"npcs\"", "\"people\""), "roster list renamed", "npcs");
+                ExpectRejected(store, rosterPath, goodRoster, "{\"format_version\": 1, \"npcs\": [42]}", "number instead of an NPC record", "NPC record 0 should be a JSON object");
+                ExpectRejected(store, rosterPath, goodRoster, "{\"format_version\": 1, \"npcs\": {}}", "object instead of a list", "npcs should be a Array");
+                ExpectRejected(store, rosterPath, goodRoster, goodRoster.TrimEnd().TrimEnd('}'), "truncated file", "not valid JSON");
+                ExpectRejected(store, rosterPath, goodRoster, "[]", "array instead of object", "JSON object");
+                File.Delete(rosterPath);
+                Check.Equal(rosterPath, Check.Throws<SaveDataException>(() => store.Continue("dev"), "slot without npcs.json").FilePath, "missing roster names the file");
+                File.WriteAllText(rosterPath, goodRoster);
 
                 File.WriteAllText(worldPath, goodWorld.Replace("Z\"", "\""));
                 Check.Throws<SaveDataException>(() => store.Continue("dev"), "world creation time without UTC marker");
@@ -115,17 +144,17 @@ namespace ReRightTests.Suites
                 Check.Throws<SaveDataException>(() => store.Continue("dev"), "slot folder without world.json");
                 Check.True(!store.SlotNames().Contains("dev"), "a slot without world.json is not listed");
                 File.WriteAllText(worldPath, goodWorld);
-                File.WriteAllText(Path.Combine(slot.FolderPath, "npcs", "mira.json"), goodNpc);
-                Check.Throws<SaveDataException>(() => store.Continue("dev").NpcIds(), "NPC file not named by GUID");
+                Check.Equal(2, store.Continue("dev").NpcIds().Count, "restored files load again");
             }));
         }
 
-        private static void ExpectRejected(SaveSlot slot, Guid id, string npcPath, string content, string what, string messageShouldMention)
+        private static void ExpectRejected(SaveStore store, string rosterPath, string goodRoster, string content, string what, string messageShouldMention)
         {
-            File.WriteAllText(npcPath, content);
-            SaveDataException thrown = Check.Throws<SaveDataException>(() => slot.LoadNpc(id), what);
+            File.WriteAllText(rosterPath, content);
+            SaveDataException thrown = Check.Throws<SaveDataException>(() => store.Continue("dev"), what);
             Check.True(thrown.Message.Contains(messageShouldMention), $"{what}: the error should mention '{messageShouldMention}': {thrown.Message}");
-            Check.Equal(npcPath, thrown.FilePath, what + " names the file");
+            Check.Equal(rosterPath, thrown.FilePath, what + " names the file");
+            File.WriteAllText(rosterPath, goodRoster);
         }
 
         private static void WithSaveRoot(Action<string> body)
