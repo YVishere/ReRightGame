@@ -11,6 +11,21 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2027-01-01 - Claude Code (Opus 5.5) - Stable NPC ids (#24)
+
+**Component:** NPCController
+
+**Observation:** `npcID = Guid.NewGuid()` in `Awake` changed every run, so no save file could refer to an NPC.
+
+**Changes Made:**
+- Serialized `persistentId`, filled by the Editor when empty (skipped for prefab assets and Prefab Mode). `Awake` parses and claims it; `OnDestroy` releases it with the owner name recorded at claim time.
+- Context menu "Regenerate persistent id" for duplicated NPCs.
+- `AssignPersistentId(Guid)` for spawners (#19), allowed only before the NPC wakes.
+
+**Impact:** The id is the same across runs. Duplicated NPCs throw at Play with both names. Existing scene NPCs get their ids when the scene is next opened in the Editor; save the scene afterwards.
+
+**Recommendations:** When #19 spawns NPCs from data, instantiate inactive, call `AssignPersistentId` with the id from the save, then activate.
+
 ## 2026-12-28 - Claude Code (Opus 5.5) - NPC opens the conversation (#25)
 
 **Component:** NPCController.cs, LLM_NPCController.cs

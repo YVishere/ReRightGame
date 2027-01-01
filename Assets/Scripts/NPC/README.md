@@ -16,7 +16,12 @@ The NPC system implements a modular character architecture where NPCs can operat
   - State-driven behavior with smooth transitions
   - Timer-based pattern cycling for natural movement
 - **Technical Details**:
-  - `System.Guid npcID` (`Guid.NewGuid()` in `Awake()`) for AI context and connection management
+  - `System.Guid npcID`, parsed in `Awake()` from the serialized `persistentId` and claimed in `PersistentIdRegistry`, so it is the same every run and can key save files. It is used for AI context and connection management.
+    - **Editor:** an NPC in a scene with an empty id gets a new GUID on validation (undoable, marks the scene dirty; save the scene). Prefab assets and Prefab Mode are skipped so instances don't share one.
+    - **Context menu "Regenerate persistent id":** for a duplicated NPC. It logs a warning, because old saves no longer recognise the NPC.
+    - **Errors at Play:** an empty or malformed id, or two NPCs with the same id, throws in `Awake` naming the NPC(s).
+    - **`AssignPersistentId(Guid)`:** for spawning from data (#19). Call it on an inactive instance before activating it; it throws once the NPC has woken up.
+    - **`OnDestroy`** releases the id.
   - Event system for interaction notifications (`OnNPCInteractStart`, `OnNPCInteractEnd`)
   - Integration with `CharacterMove` for shared movement mechanics
   - Collision-aware interaction validation through `InteractManager` components

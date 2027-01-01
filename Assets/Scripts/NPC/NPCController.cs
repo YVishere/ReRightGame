@@ -13,6 +13,7 @@ public class NPCController : MonoBehaviour, Interactable_intf
     [SerializeField] List<Vector2> walkPoints;
     [SerializeField] float timerBetweenPattern = 1f;
     [SerializeField] NPCProfile profile;
+    [SerializeField] string persistentId;
 
     public enum NPCState { Idle, Walking, Speaking }
     CharacterMove charMove;
@@ -28,8 +29,9 @@ public class NPCController : MonoBehaviour, Interactable_intf
     private InteractManager[] interactManagers;
     private bool isAI = false;
 
-    //Unique ID for each NPC
     public Guid npcID { get; private set; }
+    private string persistentIdClaimedBy;
+    private bool persistentIdClaimed => persistentIdClaimedBy != null;
     public NPCProfile Profile => profile;
 
     private bool stopRetrying = false;
@@ -99,8 +101,64 @@ public class NPCController : MonoBehaviour, Interactable_intf
         animator = GetComponent<CharacterAnimator>();
         GetComponent<NpcInit>()?.Init();
         interactManagers = GetComponentsInChildren<InteractManager>();
-        npcID = Guid.NewGuid();
+        npcID = PersistentId.Parse(persistentId, PersistentIdOwner);
+        PersistentIdRegistry.Claim(npcID, PersistentIdOwner);
+        persistentIdClaimedBy = PersistentIdOwner;
     }
+
+    private string PersistentIdOwner => $"NPC '{gameObject.name}' in scene '{gameObject.scene.name}'";
+
+    public void AssignPersistentId(Guid id)
+    {
+        if (persistentIdClaimed)
+            throw new InvalidOperationException($"{PersistentIdOwner} already woke up with id {npcID}. Assign the id on an inactive instance, before activating it.");
+        if (id == Guid.Empty)
+            throw new ArgumentException($"{PersistentIdOwner} cannot take the empty GUID as its id.", nameof(id));
+        persistentId = id.ToString("D");
+    }
+
+#if UNITY_EDITOR
+    private void OnValidate()
+    {
+        if (string.IsNullOrEmpty(persistentId))
+            UnityEditor.EditorApplication.delayCall += AssignMissingPersistentIdInEditor;
+    }
+
+    private void AssignMissingPersistentIdInEditor()
+    {
+        if (this == null || Application.isPlaying || !string.IsNullOrEmpty(persistentId) || !IsSceneObjectInEditor())
+            return;
+        WritePersistentIdInEditor(Guid.NewGuid(), "Assign NPC persistent id");
+    }
+
+    [ContextMenu("Regenerate persistent id")]
+    private void RegeneratePersistentId()
+    {
+        if (Application.isPlaying)
+            throw new InvalidOperationException($"{PersistentIdOwner}: regenerate the persistent id outside Play Mode.");
+        if (!IsSceneObjectInEditor())
+            throw new InvalidOperationException($"{PersistentIdOwner}: persistent ids belong to scene objects, not prefab assets. Regenerate it on the instance in the scene.");
+        Guid previous = string.IsNullOrEmpty(persistentId) ? Guid.Empty : PersistentId.Parse(persistentId, PersistentIdOwner);
+        Guid replacement = Guid.NewGuid();
+        WritePersistentIdInEditor(replacement, "Regenerate NPC persistent id");
+        Debug.LogWarning($"{PersistentIdOwner}: persistent id changed from {previous} to {replacement}. Existing save files no longer recognise this NPC.");
+    }
+
+    private bool IsSceneObjectInEditor()
+    {
+        return !UnityEditor.PrefabUtility.IsPartOfPrefabAsset(this)
+            && UnityEditor.SceneManagement.PrefabStageUtility.GetPrefabStage(gameObject) == null
+            && gameObject.scene.IsValid();
+    }
+
+    private void WritePersistentIdInEditor(Guid id, string undoLabel)
+    {
+        UnityEditor.Undo.RecordObject(this, undoLabel);
+        persistentId = id.ToString("D");
+        UnityEditor.EditorUtility.SetDirty(this);
+        UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+    }
+#endif
 
     private void Start()
     {
@@ -172,6 +230,12 @@ public class NPCController : MonoBehaviour, Interactable_intf
     
     private void OnDestroy()
     {
+        if (persistentIdClaimed)
+        {
+            PersistentIdRegistry.Release(npcID, persistentIdClaimedBy);
+            persistentIdClaimedBy = null;
+        }
+
         if (gameObject == null || this == null) return;
 
         if (isAI)

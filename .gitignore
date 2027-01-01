@@ -12,6 +12,9 @@
 !Assets/Scripts/
 !Assets/Scripts/**
 
+!Assets/Scenes/
+!Assets/Scenes/**
+
 !Assets/Art/
 !Assets/Art/**
 

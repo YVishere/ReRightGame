@@ -19,6 +19,8 @@
     <Compile Include="UnityShim\**\*.cs;Harness\**\*.cs;Suites\**\*.cs" />
     <Compile Include="$(AssetsFolder)\Scripts\LLMEngine\**\*.cs" Exclude="$(AssetsFolder)\Scripts\LLMEngine\Editor\**" Link="Engine\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="$(AssetsFolder)\Scripts\GameState\GameClock.cs" Link="GameState\GameClock.cs" />
+    <Compile Include="$(AssetsFolder)\Scripts\GameState\PersistentId.cs" Link="GameState\PersistentId.cs" />
+    <Compile Include="$(AssetsFolder)\Scripts\GameState\Saves\**\*.cs" Link="GameState\Saves\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="$(AssetsFolder)\Scripts\NPC\NPCProfile.cs" Link="Game\NPCProfile.cs" />
     <Compile Include="$(AssetsFolder)\Scripts\constData.cs" Link="Game\constData.cs" />
   </ItemGroup>

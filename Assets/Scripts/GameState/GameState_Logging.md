@@ -11,6 +11,23 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2027-01-01 - Claude Code (Opus 5.5) - Persistent ids and save store (#24)
+
+**Component:** PersistentId.cs, Saves/ (SaveStore, SaveSlot, WorldSave, NpcSave, SaveJson, SaveDataException)
+
+**Observation:** NPC ids were `Guid.NewGuid()` each run, so nothing could be saved per NPC. #23 (generated profiles, per save file) needs stable ids and a store.
+
+**Changes Made:**
+- `PersistentId.Parse` and `PersistentIdRegistry` (duplicate ids throw, naming both owners).
+- JSON save store, one folder per slot: `world.json` and `npcs/<guid>.json`.
+  - Written with `Utf8JsonWriter`, read with `JsonDocument`, no reflection serializer.
+  - Strict validation: no defaults, format version checked, every error names the file.
+  - Atomic writes.
+
+**Impact:** 6 new unit tests in `Tests/Suites/SaveTests.cs`; the unit suite is 37/37. The store has no in-game caller yet.
+
+**Recommendations:** Wire slot creation into the new-game flow with #23. Save NPC memory state (history, notes, facts, last conversation time) next to the profile as a later format version.
+
 ## 2026-12-28 - Claude Code (Opus 5.5) - Clock jumps and debug keybinds
 
 ### Component: GameClock.cs, GameClockDebugKeys.cs (NEW)

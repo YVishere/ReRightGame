@@ -11,6 +11,16 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2027-01-01 - Claude Code (Opus 5.5) - Save store and persistent id tests (#24)
+
+**Component:** Suites/SaveTests.cs, Harness/Program.cs, ReRightTests.csproj
+
+**Changes Made:** The harness compiles `GameState/PersistentId.cs` and `GameState/Saves/`. `SaveTests` joins the unit suite. It covers id parsing, registry duplicates and release, new game → continue round trip (quotes, accents, newline in the persona), overwrite, slot rules, and rejection of tampered files (missing, renamed or mistyped fields, version 2, another NPC's id, truncated JSON, a non-UTC timestamp, a missing world.json, a file not named by a GUID).
+
+**Impact:** Unit suite 37/37; temporary save folders are removed after each test.
+
+**Recommendations:** None.
+
 ## 2026-12-29 - Claude Code (Opus 5.5) - Pick-up tests follow "show the last line again"
 
 **Component:** Suites/UnitTests.cs, Suites/LlmScenarios.cs

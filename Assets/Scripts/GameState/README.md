@@ -30,14 +30,47 @@ This directory holds game-wide state that other systems read, compiled as its ow
   - `ToMinutePrecisionString()` → `Day 3 14:05` (for a future UI); `ToString()` includes seconds.
   - Equality, ordering and comparison operators.
 
+### PersistentId.cs
+**Ids that stay the same across runs and save files.**
+- `PersistentId.Parse(raw, owner)` turns a saved id string into a `Guid`. It throws `InvalidOperationException` naming the owner if the id is blank, not a GUID, or the empty GUID.
+- `PersistentIdRegistry.Claim(id, owner)` throws if another object already holds the id, naming both (duplicating an object in the Editor copies its id). `Release(id, owner)` throws if the id is unclaimed or held by someone else. `IsClaimed(id)`.
+
+### Saves/ (save store, #24)
+**Per-save-slot JSON files.** Plain .NET, no Unity calls: the game passes the root folder in (intended: `Application.persistentDataPath/saves`).
+
+```
+<root>/<slot>/world.json             format_version, created_utc, game_time_seconds
+<root>/<slot>/npcs/<npc-guid>.json   format_version, id, display_name, persona, memory_half_life_game_minutes
+```
+
+- **`SaveStore(rootPath)`**: the root must be absolute.
+  - `CreateNewGame(slot, createdUtc, startsAt)` throws if the slot folder already exists.
+  - `Continue(slot)` throws if it does not exist.
+  - `SlotExists`, `SlotNames()` (only folders with a `world.json`).
+  - Slot names: letters, digits, `-`, `_`, at most 40 characters.
+- **`SaveSlot`**: `World`, `SaveWorld(WorldSave)`, `HasNpc(id)`, `LoadNpc(id)` (throws `SaveDataException` if the slot has no record), `SaveNpc(NpcSave)` (overwrites that NPC's record), `NpcIds()`.
+- **`WorldSave(createdUtc, gameTime)`**: creation time must be UTC; `At(gameTime)` returns a copy at a new game time.
+- **`NpcSave(id, displayName, persona, memoryHalfLifeGameMinutes)`**: the profile record #23 will fill; validates like `NPCProfile.Validate`.
+- **Reading is strict** (`SaveJson`). Each of these throws `SaveDataException` with the file path:
+  - a missing or unknown field, a wrong JSON type, or a blank string;
+  - a negative or zero number where it must be positive;
+  - a format version other than this build's;
+  - a non-UTC timestamp;
+  - an NPC file holding another NPC's id, an NPC file not named by a GUID, or malformed JSON.
+
+  Nothing is defaulted.
+- **Writing is atomic**: each file is written to `<file>.partial`, then swapped in with `File.Replace`/`File.Move`, so a crash mid-write leaves the previous file intact.
+- Not wired into the game yet: the new-game flow (#23 step 5) will create and continue slots. NPC memory state is not saved yet.
+
 ## Current Consumers
 - `NPC/LLM_NPCController.getDialog` stamps every `NPCRequest` with `GameClock.Instance.Now`.
 - The LLM engine stores each NPC's `LastConversationAt` from that stamp and uses it for memory decay.
 - `GameController` subscribes to `OnGameMinutePassed` and calls `UnityLLM.Instance.ApplyMemoryDecay(now)`.
+- `NPC/NPCController` parses its saved `persistentId` with `PersistentId.Parse` and claims it in `PersistentIdRegistry`.
 - `UI/GameClockDisplay` subscribes to `OnGameMinutePassed` and shows `ToMinutePrecisionString()` in the top-right corner.
 
 ## Testing Outside Unity
-`Tests/` at the repository root compiles `GameClock.cs` and drives it with `AdvanceBy`; see `Tests/README.md`.
+`Tests/` at the repository root compiles `GameClock.cs`, `PersistentId.cs` and `Saves/`. It drives the clock with `AdvanceBy` and tests the store in temporary folders (`Suites/SaveTests.cs`); see `Tests/README.md`.
 
 ## Scene Setup
 Add one `GameClock` component to a persistent GameObject in the scene (for example the one holding `GameController`).

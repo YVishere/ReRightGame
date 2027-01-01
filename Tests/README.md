@@ -40,7 +40,7 @@ The exit code is 0 when everything gating passes. Each run writes a markdown rep
 
 ## How it stays "the real game"
 
-- **Compiled from the game's sources** (linked, not copied): everything in `Assets/Scripts/LLMEngine/` except `Editor/`, `GameState/GameClock.cs`, `NPC/NPCProfile.cs` and `constData.cs`. A change in the game is a change in the tests.
+- **Compiled from the game's sources** (linked, not copied): everything in `Assets/Scripts/LLMEngine/` except `Editor/`, `GameState/GameClock.cs`, `GameState/PersistentId.cs`, `GameState/Saves/`, `NPC/NPCProfile.cs` and `constData.cs`. A change in the game is a change in the tests.
 - **Same native DLLs and model**: `LLamaSharp` and its dependencies are referenced from `Assets/Packages`, the engine's own `LLamaNativeBackendLoader` loads the same CUDA/CPU llama.cpp DLLs as the Editor, and the model comes from `Assets/StreamingAssets`.
 - **Same profiles**: scenarios load `Assets/Data/NPCProfiles/*.asset` (Mira, Tobin) and build prompts with the real `NPCProfile.BuildSystemPrompt()`.
 - **Same flow** (`Harness/NpcUnderTest.cs`), one method per game step:
@@ -58,6 +58,10 @@ Only what the engine touches: `MonoBehaviour`, `ScriptableObject`, `Object.name`
 - `Check.*` (hard): engine behaviour that must always hold (decay stage, facts kept, resume flag). One failure fails the scenario.
 - `run.Expect.*` (soft): what the model says (`StaysInCharacter`, `StaysShort`, `Mentions`, `DoesNotMention`, `DoesNotMatch`). A run is clean when it has no misses; a scenario passes when its clean-run rate meets `RequiredPassRate` (default 2/3).
 - `knownIssue: "#NN"` marks a scenario as tracking an open checklist item: it is reported but does not fail the run.
+
+## Unit suites (no model)
+- `Suites/UnitTests.cs`: clock, memory decay, prompts, openings, copy guard, sampling, admin prompt formats.
+- `Suites/SaveTests.cs`: persistent ids and the save store. Each test uses its own temporary folder and deletes it. It covers round trips, overwrites, slot rules, and rejection of tampered, truncated or wrong-version files.
 
 ## Current scenarios
 
