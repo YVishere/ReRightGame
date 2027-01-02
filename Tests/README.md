@@ -62,6 +62,7 @@ Only what the engine touches: `MonoBehaviour`, `ScriptableObject`, `Object.name`
 ## Unit suites (no model)
 - `Suites/UnitTests.cs`: clock, memory decay, prompts, openings, copy guard, sampling, admin prompt formats.
 - `Suites/SaveTests.cs`: persistent ids and the save store. Each test uses its own temporary folder and deletes it. It covers round trips, overwrites, slot rules, and rejection of tampered, truncated or wrong-version files.
+- `Suites/AdminTests.cs`: the admin JSON framework without a model. It covers call/result envelope round trips and strict parsing, the exact GBNF of the notes grammar, the grammar builder's rules, strict reading of the model's notes JSON and trimming at the cap, the job queue (one at a time, in order, a failure doesn't block the next), and that completions require a grammar. Whether llama.cpp accepts the grammar and the model writes good notes inside it is covered by the summary LLM scenarios.
 
 ## Current scenarios
 

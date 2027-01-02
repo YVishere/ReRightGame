@@ -228,7 +228,7 @@ internal static class NPCHistoryManager
         try
         {
             AdminToolCall call = SummarizeConversationTool.Request(ctx.NpcId, ctx.NpcName, ctx.ConversationSummary, evictedMessages);
-            return await LLMAdmin.Call(call);
+            return SummarizeConversationTool.ReadNotes(await LLMAdmin.Call(call));
         }
         catch (LLMEngineException)
         {

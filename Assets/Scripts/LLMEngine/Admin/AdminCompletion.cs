@@ -1,13 +1,11 @@
 internal sealed class AdminCompletion
 {
-    public string Text { get; }
-    public bool WasCutByTokenLimit { get; }
+    public string Json { get; }
     public int GeneratedTokenCount { get; }
 
-    public AdminCompletion(string text, bool wasCutByTokenLimit, int generatedTokenCount)
+    public AdminCompletion(string json, int generatedTokenCount)
     {
-        Text = text;
-        WasCutByTokenLimit = wasCutByTokenLimit;
+        Json = json;
         GeneratedTokenCount = generatedTokenCount;
     }
 }

@@ -30,9 +30,14 @@ LLMEngine/
 │   ├── LLMAdmin.cs               Admin model: load with placement, tool registry, Call, Complete
 │   ├── LLMAdminModelSettings.cs  Admin model path, placement, assistant prefill, prompt format, context, CPU threads
 │   ├── AdminPromptWriter.cs      Builds the admin prompt: the model's own chat template, or Spark-X's layout
-│   ├── AdminTool.cs              Tool contract: Name + Run(AdminToolCall)
-│   ├── AdminToolCall.cs          Tool name + NPC id + JSON arguments
-│   ├── AdminCompletion.cs        Admin model output + truncation info
+│   ├── AdminTool.cs              Tool contract: Name + Run(AdminToolCall) → AdminToolResult
+│   ├── AdminToolCall.cs          Call envelope {tool, npc_id, arguments}: ToJson / Parse
+│   ├── AdminToolResult.cs        Result envelope {tool, npc_id, result}: ToJson / Parse / Reader
+│   ├── AdminJsonGrammar.cs       Builds the GBNF grammar that forces the admin's JSON answer (+ AdminJsonField)
+│   ├── AdminJobQueue.cs          Runs admin jobs one at a time, first in first out
+│   ├── AdminJsonReader.cs        Strict JSON reading that throws LLMEngineException
+│   ├── AdminJsonWriter.cs        Writes one JSON object to a string
+│   ├── AdminCompletion.cs        The admin model's JSON answer + token count
 │   └── SummarizeConversationTool.cs  summarize_conversation: notes, copy check, one retry
 ├── Conversation/
 │   ├── NPCOpeningDirector.cs     Chooses the opening kind, writes the stage direction, commits it
@@ -133,15 +138,26 @@ There are no silent fallbacks: no substituted greetings, no stale summaries, no 
 - `model` and `parameters` are `internal static` (read by `NPCHistoryManager`).
 
 ### LLMAdmin.cs (Admin)
-- **Tool-call shape**: every admin job is an `AdminToolCall(toolName, npcId, argumentsJson)`. `LLMAdmin.Call` looks the tool up by name (unknown names throw `[InvalidRequest]` listing the known tools), checks the admin model is loaded, then runs it. Engine-scheduled jobs (summaries today) and, later, tool calls emitted by the director model (#16) go through the same entry point.
+- **JSON in, JSON out**: every admin job is an `AdminToolCall(toolName, npcId, argumentsJson)` and answers with an `AdminToolResult(toolName, npcId, resultJson)`. Both are envelopes that write and read as JSON:
+  ```
+  call:   {"tool": "summarize_conversation", "npc_id": "<guid>", "arguments": {...}}
+  result: {"tool": "summarize_conversation", "npc_id": "<guid>", "result": {"notes": "..."}}
+  ```
+  The arguments and result must be JSON objects. `Parse` is strict: missing or unknown fields, a bad GUID or a non-object throw `[InvalidRequest]`. `result.Reader(expectedTool)` throws if the result came from a different tool. The envelopes are the shape the director model (#16) and an out-of-process admin (#17) will use.
+- **`Call`**: looks the tool up by name (unknown names throw `[InvalidRequest]` listing the known tools) and checks the admin model is loaded. It then queues the job on `AdminJobQueue`, so admin jobs run **one at a time, first in first out**. A failed job's exception goes to its own caller and the next job still runs. `PendingJobCount` counts queued plus running jobs (for the new-game loading screen). A tool that answers for a different tool or NPC throws `[InvalidRequest]`. With `_llmDebug` the result envelope is logged.
+- **Output grammar**: `Complete(request, temperature, outputGrammar, npcId)` requires an `AdminJsonGrammar`; there is no free-text admin completion. The grammar goes into the sampler (`DefaultSamplingPipeline.Grammar`), so the model can only write an object with exactly the declared fields.
+  - `AdminJsonGrammar.Object(AdminJsonField.Text(name, maxChars), ...)` builds it. Each text field is one line (no control characters; only `\"` and `\\` escapes) of 1 to `maxChars` characters, which bounds the answer's length.
+  - `TokenBudget` is the longest answer the grammar allows. It is the `MaxTokens`, so the JSON always closes before the limit. Using the whole budget anyway throws `[InferenceFailed]`.
+  - Field names: lowercase letters, digits and `_`; duplicates throw.
 - **Placement**: `Gpu` puts all layers on the GPU when the CUDA backend is active (on the CPU backend it logs a warning and runs on the CPU, the same explicit fallback as the conversation model). `Cpu` keeps the weights and KV cache in system RAM (`GpuLayerCount = 0`, `NoKqvOffload`, no op offload) and limits it to `_LLM_ADMIN_CPU_THREADS` so it does not starve Unity's main thread.
 - **Complete**: formats the request with `AdminPromptWriter` (`ModelChatTemplate` = the GGUF's template through llama.cpp's built-in matcher; `SparkX` = Spark-X2.6's layout written out, because llama.cpp's matcher rejects its Jinja template), appends `AssistantPrefill` (Qwen3.5 uses `_LLM_QWEN_SKIP_THINKING_PREFILL` to skip its thinking block), strips a completed `<think>…</think>` block and throws `[InferenceFailed]` if the model opens one it never closes.
 - Loading twice throws; a load failure is kept and reported by later calls as `[ModelNotLoaded]`.
 
 ### SummarizeConversationTool.cs (Admin)
-- Arguments JSON: `npc_name`, `earlier_summary`, `lines[] { speaker: player|npc, text }`. Stage directions are left out.
+- Arguments JSON: `npc_name`, `earlier_summary`, `lines[] { speaker: player|npc, text }`. Stage directions are left out. Unknown fields throw.
+- **Result JSON: `{"notes": "..."}`**. The model's answer is forced by `NotesGrammar` (one `notes` field of at most `_LLM_SUMMARY_MAX_CHARS` characters), and the worked example's answer is written in the same JSON. `ReadModelNotes` reads the model's JSON strictly (`[SummaryFailed]` on blank notes or a wrong shape). `ReadNotes(result)` is what `NPCHistoryManager` uses to get the notes out of the result envelope.
 - Prompt: an instruction to write third-person notes in its own words (player's name, likes and requests first; "the player" when no name was given, never an invented one; never the example's names), one worked example with names that exist nowhere in the game (Brannoc and Pell; using a real NPC's name leaked into notes), then the real transcript with name labels (`Mira:` / `Player:`).
-- **Copy check**: if the notes repeat 6+ words in a row from any line, it logs a warning and retries at `_LLM_SUMMARY_RETRY_TEMPERATURE`. A second copy throws `[SummaryFailed]` quoting the attempt. Notes cut by the token limit are trimmed to the last full sentence.
+- **Copy check**: if the notes repeat 6+ words in a row from any line, it logs a warning and retries at `_LLM_SUMMARY_RETRY_TEMPERATURE`. A second copy throws `[SummaryFailed]` quoting the attempt. Notes that reach the character cap (the grammar closed them mid-sentence) are trimmed to the last full sentence.
 
 ### NPCOpeningDirector.cs (Conversation)
 - `ChooseKind`: never talked → `FirstMeeting`; Fresh → `PickUpWhereLeftOff`; Summarized → `ReturnAfterSummary`; Faded → `ReturnAfterFading`; Forgotten → `StrangerAgain`.
@@ -253,7 +269,7 @@ A generated line is held as `ctx.PendingOpening` and is **not** in the history u
 | `_LLM_LLAMA_3_2_1B_PATH`, `_LLM_QWEN_3_5_4B_PATH` | Known model files under StreamingAssets |
 | `_LLM_NO_PREFILL`, `_LLM_QWEN_SKIP_THINKING_PREFILL` | Assistant prefills (Qwen3.5 needs the empty thinking block) |
 | `_LLM_ADMIN_MODEL_RELATIVE_PATH`, `_LLM_ADMIN_ASSISTANT_PREFILL`, `_LLM_ADMIN_PROMPT_FORMAT`, `_LLM_ADMIN_MODEL_PLACEMENT`, `_LLM_ADMIN_CONTEXT_SIZE_TOKENS`, `_LLM_ADMIN_CPU_THREADS` | Admin model choice and placement (currently Qwen3.5-4B on the GPU, with the skip-thinking prefill) |
-| `_LLM_SUMMARY_*` | Admin summary length, temperature, retry temperature, repeat penalty |
+| `_LLM_SUMMARY_*` | Admin summary length (words asked for in the prompt, `_LLM_SUMMARY_MAX_CHARS` enforced by the grammar), temperature, retry temperature, repeat penalty |
 | `_LLM_COPY_MAX_SHARED_WORDS` | Words in a row that count as copying (summaries, replies, openings) |
 | `_NPC_LLM_COPY_RETRY_TEMPERATURE` | Temperature for the one retry after a reply or opening line copied |
 | `_LLM_ADMIN_PROMPT_FORMAT` | `ModelChatTemplate` for models llama.cpp recognises, `SparkX` for Spark-X2.6 |

@@ -13,6 +13,38 @@ This file is used by agentic models to log analysis, observations, and insights 
 
 ---
 
+## 2027-01-01 - Claude Code (Opus 5.5) - Admin JSON framework (#23 step 2)
+
+**Component:** Admin/ (AdminToolCall, AdminToolResult NEW, AdminJsonGrammar NEW, AdminJobQueue NEW, AdminJsonReader NEW, AdminJsonWriter NEW, AdminTool, AdminCompletion, LLMAdmin, SummarizeConversationTool), Memory/NPCHistoryManager, Config/LLMConstData
+
+**Observation:** The admin took JSON arguments but answered in free text, and nothing stopped two admin jobs running at once. #23 needs every admin command to answer in JSON (the user's decision), and new game will queue one profile job per NPC.
+
+**Changes Made:**
+- **Envelopes.** Calls are `{tool, npc_id, arguments}` and results are `{tool, npc_id, result}`, both with `ToJson`/`Parse`. Arguments and result must be JSON objects. Parsing is strict: no missing or unknown fields. `AdminToolResult.Reader(expectedTool)` rejects a result from another tool.
+- **Grammar-forced output.** `LLMAdmin.Complete` now requires an `AdminJsonGrammar`, which goes into `DefaultSamplingPipeline.Grammar`.
+  - `AdminJsonGrammar.Object(AdminJsonField.Text(name, maxChars)...)` writes the GBNF: fields in order, one-line text, only `\"`/`\\` escapes, a character cap per field, at most two whitespace characters between tokens.
+  - `TokenBudget` covers the longest answer the grammar allows and becomes `MaxTokens`, so the JSON always closes. Using the whole budget throws `[InferenceFailed]`.
+  - `CleanOutput` is no longer applied to admin output.
+- **Queue.** `LLMAdmin.Call` checks the tool and the loaded model, then enqueues the job on `AdminJobQueue`: one at a time, first in first out. A failure goes to its own caller and the next job runs. `PendingJobCount` is there for the loading screen.
+- **Summarize returns `{"notes": ...}`.**
+  - `NotesGrammar` caps notes at `_LLM_SUMMARY_MAX_CHARS` (420, new).
+  - The worked example's answer is JSON too.
+  - `ReadModelNotes` reads the model output (`[SummaryFailed]` on a wrong shape or blank notes).
+  - Notes that hit the cap are trimmed to the last full sentence; before, this happened when they hit the token limit.
+  - Arguments are now strict (unknown fields throw).
+  - `NPCHistoryManager` reads the notes with `ReadNotes(result)`.
+
+**Impact:**
+- Unit suite 45/45 (7 new in `Tests/Suites/AdminTests.cs`).
+- Real model (Qwen3.5-4B on the GPU), 3 runs each, all 3/3: `opening_repeats_until_answered_shows_last_line_then_uses_summary`, `replay_2026_12_28_fishes_and_tavern`, `faded_keeps_facts`, `forgotten_forgets_player`.
+- A verbose run logged a real envelope: `{"tool":"summarize_conversation","npc_id":"…","result":{"notes":"Aditya likes fish and plans to visit the tavern in an hour. …"}}`.
+- llama.cpp accepted the grammar, and the notes are as good as before.
+- Game-side code has not been compiled in Unity yet.
+
+**Recommendations:**
+- `create_npc_profile` (#23 step 4) can use `AdminJsonGrammar.Object` with text fields for name, role, backstory and speech_style.
+- Integer or enum fields, if any tool ever needs the model to pick numbers, would be a new `AdminJsonField` kind. Trait vectors are rolled by code, so profiles don't need one.
+
 ## 2026-12-29 - Claude Code (Opus 5.5) - Pick-up shows the last line again
 
 **Component:** UnityLLM.openConversationWithContext, NPCOpeningDirector

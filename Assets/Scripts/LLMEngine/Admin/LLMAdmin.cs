@@ -19,6 +19,7 @@ internal static class LLMAdmin
     internal static LLMAdminModelSettings settings;
     private static Exception loadFailure;
     private static StatelessExecutor executor;
+    private static readonly AdminJobQueue jobs = new AdminJobQueue();
 
     private static readonly Dictionary<string, AdminTool> tools = new AdminTool[]
     {
@@ -27,6 +28,7 @@ internal static class LLMAdmin
 
     internal static bool IsLoaded => model != null;
     internal static IEnumerable<string> ToolNames => tools.Keys;
+    internal static int PendingJobCount => jobs.PendingCount;
 
     internal static void Load(LLMAdminModelSettings adminSettings, NativeBackendKind backend)
     {
@@ -90,21 +92,34 @@ internal static class LLMAdmin
         return modelParams;
     }
 
-    internal static async Task<string> Call(AdminToolCall call)
+    internal static async Task<AdminToolResult> Call(AdminToolCall call)
     {
         if (call == null)
             throw new LLMEngineException(LLMFailure.InvalidRequest, "Admin tool call is null.");
         if (!tools.TryGetValue(call.ToolName, out AdminTool tool))
             throw new LLMEngineException(LLMFailure.InvalidRequest, $"The admin has no tool named '{call.ToolName}'. Known tools: {string.Join(", ", ToolNames)}.", call.NpcId);
         RequireLoaded(call.NpcId);
-        return await tool.Run(call);
+        return await jobs.Enqueue(() => RunTool(tool, call));
     }
 
-    internal static async Task<AdminCompletion> Complete(ChatHistory request, float temperature, int maxTokens, Guid npcId)
+    private static async Task<AdminToolResult> RunTool(AdminTool tool, AdminToolCall call)
     {
+        AdminToolResult result = await tool.Run(call);
+        if (result == null || result.ToolName != call.ToolName || result.NpcId != call.NpcId)
+            throw new LLMEngineException(LLMFailure.InvalidRequest, $"Admin tool '{call.ToolName}' answered with a result for '{result?.ToolName}' / NPC {result?.NpcId}.", call.NpcId);
+        if (LLMConstData._llmDebug)
+            Debug.Log($"LLMEngine admin result: {result.ToJson()}");
+        return result;
+    }
+
+    internal static async Task<AdminCompletion> Complete(ChatHistory request, float temperature, AdminJsonGrammar outputGrammar, Guid npcId)
+    {
+        if (outputGrammar == null)
+            throw new LLMEngineException(LLMFailure.InvalidRequest, "Admin completions must be given an output grammar; every admin command answers in JSON.", npcId);
         RequireLoaded(npcId);
         executor ??= new StatelessExecutor(model, parameters);
         string prompt = AdminPromptWriter.Write(model, request, settings.PromptFormat) + settings.AssistantPrefill;
+        int maxTokens = outputGrammar.TokenBudget;
         var inferenceParams = new InferenceParams
         {
             MaxTokens = maxTokens,
@@ -112,7 +127,8 @@ internal static class LLMAdmin
             SamplingPipeline = new DefaultSamplingPipeline
             {
                 Temperature = temperature,
-                RepeatPenalty = LLMConstData._LLM_SUMMARY_REPEAT_PENALTY
+                RepeatPenalty = LLMConstData._LLM_SUMMARY_REPEAT_PENALTY,
+                Grammar = new Grammar(outputGrammar.Gbnf, AdminJsonGrammar.RootRule)
             }
         };
 
@@ -124,8 +140,10 @@ internal static class LLMAdmin
             generatedTokenCount++;
         }
 
-        string text = NPCHistoryManager.CleanOutput(WithoutThinking(raw.ToString(), npcId));
-        return new AdminCompletion(text, generatedTokenCount >= maxTokens, generatedTokenCount);
+        string json = WithoutThinking(raw.ToString(), npcId).Trim();
+        if (generatedTokenCount >= maxTokens)
+            throw new LLMEngineException(LLMFailure.InferenceFailed, $"Admin model ({settings}) used its whole budget of {maxTokens} tokens without closing its JSON answer. Output began: {json.Substring(0, Math.Min(json.Length, 300))}", npcId);
+        return new AdminCompletion(json, generatedTokenCount);
     }
 
     private static string WithoutThinking(string text, Guid npcId)

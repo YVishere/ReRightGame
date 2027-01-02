@@ -363,6 +363,8 @@ namespace ReRightTests.Suites
                 Check.Equal("npc", arguments.Lines[1].Speaker, "npc speaker");
                 Check.EngineFailure(LLMFailure.InvalidRequest, () => SummarizeConversationTool.ParseArguments(new AdminToolCall(SummarizeConversationTool.ToolName, npcId, "{\"npc_name\":\"Mira\"}")), "missing arguments");
                 Check.EngineFailure(LLMFailure.InvalidRequest, () => SummarizeConversationTool.ParseArguments(new AdminToolCall(SummarizeConversationTool.ToolName, npcId, "not json")), "invalid JSON");
+                Check.EngineFailure(LLMFailure.InvalidRequest, () => SummarizeConversationTool.ParseArguments(new AdminToolCall(SummarizeConversationTool.ToolName, npcId, "{\"npc_name\":\"Mira\",\"earlier_summary\":\"\",\"lines\":[{\"speaker\":\"player\",\"text\":\"hi\"}],\"mood\":\"sad\"}")), "unknown argument");
+                Check.EngineFailure(LLMFailure.InvalidRequest, () => SummarizeConversationTool.ParseArguments(new AdminToolCall(SummarizeConversationTool.ToolName, npcId, "{\"npc_name\":\"Mira\",\"earlier_summary\":\"\",\"lines\":[{\"speaker\":\"guard\",\"text\":\"hi\"}]}")), "unknown speaker");
             });
 
             yield return new UnitTest("admin_rejects_unknown_tools_and_bad_settings", () =>
